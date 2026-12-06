@@ -8,7 +8,11 @@ import {
   type HoldingValueMap,
 } from "../../utils/market-values";
 import { logError } from "../../utils/errors";
-import { getMonthlySpending, readBudgetSettings } from "../budget/budget-data";
+import {
+  budgetForMonth,
+  getMonthlySpending,
+  readBudgetSettings,
+} from "../budget/budget-data";
 import { useDashboardPreferencesStore } from "../../stores/dashboard-preferences";
 
 interface BudgetCategoryStatus {
@@ -131,7 +135,11 @@ export function useDashboardInsights(
     if (!ready || !needsBudget) return;
     void (async () => {
       try {
-        const { limits, currency } = readBudgetSettings(appCurrency);
+        const { limits, currency } = budgetForMonth(
+          readBudgetSettings(),
+          currentMonth(),
+          appCurrency,
+        );
         const [transactions, budgetAccounts] = await Promise.all([
           loadAllTransactions(),
           currency === appCurrency

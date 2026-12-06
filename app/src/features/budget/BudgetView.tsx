@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SubmitEvent } from "react";
+import DatePicker from "react-datepicker";
+import type { Day } from "date-fns";
 import {
   ArrowLeft,
   ArrowRight,
@@ -15,13 +17,31 @@ import { AmountField, CategoryField } from "../accounts/transaction-fields";
 import type { AutocompleteSuggestion } from "../accounts/account-details-types";
 import { STORAGE_KEYS } from "../../constants/app";
 import { useNumberFormat } from "../../stores/number-format";
-import { useFormatNumber, useParseNumber } from "../../utils/format";
+import {
+  formatCalendarDate,
+  getDatePickerFormat,
+  parseCalendarDate,
+  todayCalendarDate,
+  useFormatDate,
+  useFormatNumber,
+  useParseNumber,
+} from "../../utils/format";
 import { handleAsyncError, logError } from "../../utils/errors";
 import { ErrorState } from "../../components/ui/Skeleton";
+import CustomSelect from "../../components/ui/CustomSelect";
 import { useToast } from "../../stores/toast";
-import { getMonthlySpending, readBudgetSettings } from "./budget-data";
+import {
+  budgetEffectiveOn,
+  defaultBudgetStart,
+  getMonthlySpending,
+  readBudgetSettings,
+  upsertBudgetRevision,
+} from "./budget-data";
 import { savePortfolioPreference } from "../../stores/portfolio-preferences";
-import type { BudgetLimits } from "./budget-data";
+import type { BudgetLimits, BudgetRevision } from "./budget-data";
+import { CURRENCIES } from "../../utils/currencies";
+import "react-datepicker/dist/react-datepicker.css";
+import "../../styles/datepicker.css";
 
 function currentMonth(): string {
   const now = new Date();
@@ -44,9 +64,15 @@ function shiftMonth(month: string, amount: number): string {
 
 export default function BudgetView() {
   const { t } = useTranslation();
-  const { currency: appCurrency, uiLanguage } = useNumberFormat();
+  const {
+    currency: appCurrency,
+    uiLanguage,
+    dateFormat,
+    firstDayOfWeek,
+  } = useNumberFormat();
   const [currency, setBudgetCurrency] = useState(appCurrency);
   const formatNumber = useFormatNumber();
+  const formatDate = useFormatDate();
   const parseNumber = useParseNumber();
   const { showToast } = useToast();
   const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -54,26 +80,47 @@ export default function BudgetView() {
   const [categorySuggestions, setCategorySuggestions] = useState<
     AutocompleteSuggestion[]
   >([]);
+  const [revisions, setRevisions] = useState<BudgetRevision[]>([]);
   const [limits, setLimits] = useState<BudgetLimits>({});
   const [month, setMonth] = useState(currentMonth);
+  const [effectiveFrom, setEffectiveFrom] = useState(todayCalendarDate);
   const [categoryInput, setCategoryInput] = useState("");
   const [amountInput, setAmountInput] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const revisionsRef = useRef(revisions);
+  const loadedCurrencyRef = useRef<string | null>(null);
+
+  const applyStartDate = useCallback(
+    (start: string, source: BudgetRevision[] = revisionsRef.current) => {
+      const resolved = budgetEffectiveOn(source, start, appCurrency);
+      setMonth(start.slice(0, 7));
+      setEffectiveFrom(start);
+      setBudgetCurrency(resolved.currency);
+      setLimits(resolved.limits);
+    },
+    [appCurrency],
+  );
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const saved = readBudgetSettings(appCurrency);
+      const saved = readBudgetSettings();
+      const start = defaultBudgetStart(saved.revisions, currentMonth());
+      const resolved = budgetEffectiveOn(saved.revisions, start, appCurrency);
       const [ledger, accountRows] = await Promise.all([
         loadAllTransactions(),
-        rust.get_accounts({ targetCurrency: saved.currency }),
+        rust.get_accounts({ targetCurrency: resolved.currency }),
       ]);
-      const savedLimits = saved.limits;
-      setBudgetCurrency(saved.currency);
+      loadedCurrencyRef.current = resolved.currency;
+      revisionsRef.current = saved.revisions;
+      setRevisions(saved.revisions);
+      setBudgetCurrency(resolved.currency);
+      setEffectiveFrom(start);
+      setMonth(start.slice(0, 7));
       setTransactions(ledger);
       setAccounts(accountRows);
-      setLimits(savedLimits);
+      setLimits(resolved.limits);
       let categoryNames: string[];
       try {
         categoryNames = await rust.get_categories();
@@ -84,7 +131,7 @@ export default function BudgetView() {
       const categories = new Set([
         ...categoryNames,
         ...ledger.map((transaction) => transaction.category ?? ""),
-        ...Object.keys(savedLimits),
+        ...saved.revisions.flatMap((revision) => Object.keys(revision.limits)),
       ]);
       setCategorySuggestions(
         [...categories]
@@ -109,10 +156,43 @@ export default function BudgetView() {
   }, [appCurrency, t]);
 
   useEffect(() => {
+    revisionsRef.current = revisions;
+  }, [revisions]);
+
+  useEffect(() => {
     queueMicrotask(() => {
       void load();
     });
   }, [load]);
+
+  useEffect(() => {
+    if (loading || loadedCurrencyRef.current === currency) return;
+    let cancelled = false;
+    const requested = currency;
+    loadedCurrencyRef.current = requested;
+    void rust
+      .get_accounts({ targetCurrency: requested })
+      .then((rows) => {
+        if (!cancelled) setAccounts(rows);
+      })
+      .catch((cause: unknown) => {
+        if (cancelled) return;
+        if (loadedCurrencyRef.current === requested) {
+          loadedCurrencyRef.current = null;
+        }
+        handleAsyncError({
+          context: "Failed to load budget exchange rates",
+          error: cause,
+          userMessage: t("error.failed_to_load"),
+          toast: (message) => {
+            showToast(message, { type: "error" });
+          },
+        });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [currency, loading, showToast, t]);
 
   const exchangeRates = useMemo(
     () =>
@@ -152,15 +232,29 @@ export default function BudgetView() {
   const remaining = totalBudget - totalSpent;
   const progress = totalBudget > 0 ? (totalSpent / totalBudget) * 100 : 0;
 
-  async function persistLimits(nextLimits: BudgetLimits) {
+  async function persistRevision(
+    nextLimits: BudgetLimits,
+    nextCurrency: string,
+  ) {
+    const nextRevisions = upsertBudgetRevision(revisionsRef.current, {
+      effectiveFrom,
+      currency: nextCurrency,
+      limits: nextLimits,
+    });
+    revisionsRef.current = nextRevisions;
     try {
       await savePortfolioPreference(
         STORAGE_KEYS.BUDGET_LIMITS,
-        JSON.stringify({ currency, limits: nextLimits }),
+        JSON.stringify({ revisions: nextRevisions }),
       );
+      setRevisions(nextRevisions);
       setLimits(nextLimits);
+      setBudgetCurrency(nextCurrency);
       return true;
     } catch (cause) {
+      const saved = readBudgetSettings();
+      revisionsRef.current = saved.revisions;
+      setRevisions(saved.revisions);
       handleAsyncError({
         context: "Failed to save budget limits",
         error: cause,
@@ -187,7 +281,7 @@ export default function BudgetView() {
       return;
     }
 
-    if (await persistLimits({ ...limits, [category]: amount })) {
+    if (await persistRevision({ ...limits, [category]: amount }, currency)) {
       setCategoryInput("");
       setAmountInput("");
     }
@@ -197,8 +291,33 @@ export default function BudgetView() {
     const nextLimits = Object.fromEntries(
       Object.entries(limits).filter(([item]) => item !== category),
     );
-    void persistLimits(nextLimits);
+    void persistRevision(nextLimits, currency);
   }
+
+  function showMonth(nextMonth: string) {
+    applyStartDate(defaultBudgetStart(revisions, nextMonth));
+  }
+
+  const currencyOptions = CURRENCIES.map((item) => ({
+    value: item.code,
+    label: `${item.code} (${item.symbol}) – ${item.name}`,
+  }));
+  if (
+    currency &&
+    !currencyOptions.some((option) => option.value === currency)
+  ) {
+    currencyOptions.unshift({
+      value: currency,
+      label: currency,
+    });
+  }
+  const activeRevision = budgetEffectiveOn(revisions, effectiveFrom, currency);
+  const laterStart = defaultBudgetStart(revisions, month);
+  const laterRevisionDate =
+    laterStart > effectiveFrom &&
+    revisions.some((revision) => revision.effectiveFrom === laterStart)
+      ? laterStart
+      : null;
 
   if (loading) {
     return (
@@ -238,7 +357,7 @@ export default function BudgetView() {
           <button
             type="button"
             onClick={() => {
-              setMonth((value) => shiftMonth(value, -1));
+              showMonth(shiftMonth(month, -1));
             }}
             aria-label={t("budget.previous_month")}
             className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 dark:hover:bg-slate-700"
@@ -251,7 +370,7 @@ export default function BudgetView() {
           <button
             type="button"
             onClick={() => {
-              setMonth((value) => shiftMonth(value, 1));
+              showMonth(shiftMonth(month, 1));
             }}
             aria-label={t("budget.next_month")}
             className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 dark:hover:bg-slate-700"
@@ -326,10 +445,62 @@ export default function BudgetView() {
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             {t("budget.category_budgets_description")}
           </p>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            {t("budget.currency", { currency })}
-          </p>
         </div>
+
+        <div className="mb-4 grid gap-4 sm:grid-cols-2">
+          <div>
+            <p className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">
+              {t("budget.currency_label")}
+            </p>
+            <CustomSelect
+              aria-label={t("budget.currency_label")}
+              value={currency}
+              options={currencyOptions}
+              onChange={(value) => {
+                const nextCurrency = String(value);
+                if (nextCurrency === currency) return;
+                void persistRevision(limits, nextCurrency);
+              }}
+            />
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              {t("budget.currency_hint")}
+            </p>
+          </div>
+          <div>
+            <label
+              htmlFor="budget-start-date"
+              className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300"
+            >
+              {t("budget.starts_on")}
+            </label>
+            <DatePicker
+              id="budget-start-date"
+              aria-label={t("budget.starts_on")}
+              selected={parseCalendarDate(effectiveFrom)}
+              onChange={(date: Date | null) => {
+                if (!date) return;
+                applyStartDate(formatCalendarDate(date));
+              }}
+              dateFormat={getDatePickerFormat(dateFormat)}
+              calendarStartDay={firstDayOfWeek as Day}
+              portalId="datepicker-portal"
+              popperProps={{ strategy: "fixed" }}
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-100"
+              wrapperClassName="w-full"
+            />
+          </div>
+        </div>
+        <p className="mb-5 text-sm text-slate-500 dark:text-slate-400">
+          {t(
+            activeRevision.exact
+              ? "budget.revision_exact"
+              : "budget.revision_new",
+            { date: formatDate(effectiveFrom) },
+          )}
+          {laterRevisionDate
+            ? ` ${t("budget.later_revision", { date: formatDate(laterRevisionDate) })}`
+            : ""}
+        </p>
 
         <form
           onSubmit={(event) => {

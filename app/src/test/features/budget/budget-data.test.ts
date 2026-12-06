@@ -1,8 +1,12 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { Transaction } from "../../../api/types";
 import {
+  ORIGINAL_BUDGET_START,
+  budgetForMonth,
+  defaultBudgetStart,
   getMonthlySpending,
   readBudgetSettings,
+  upsertBudgetRevision,
 } from "../../../features/budget/budget-data";
 import { usePortfolioPreferences } from "../../../stores/portfolio-preferences";
 
@@ -101,17 +105,94 @@ describe("getMonthlySpending", () => {
         },
       });
 
-      expect(readBudgetSettings("USD")).toEqual({
-        currency: "EUR",
-        limits: { Groceries: 500 },
+      expect(readBudgetSettings()).toEqual({
+        revisions: [
+          {
+            effectiveFrom: ORIGINAL_BUDGET_START,
+            currency: "EUR",
+            limits: { Groceries: 500 },
+          },
+        ],
       });
+    });
+
+    it("keeps each dated revision and ignores invalid ones", () => {
+      usePortfolioPreferences.setState({
+        values: {
+          hb_budget_limits: JSON.stringify({
+            revisions: [
+              {
+                effectiveFrom: "2025-06-01",
+                currency: "USD",
+                limits: { Food: 20 },
+              },
+              {
+                effectiveFrom: "2025-01-15",
+                currency: "EUR",
+                limits: { Food: 10, Rent: 0 },
+              },
+              { effectiveFrom: "not-a-date", currency: "EUR", limits: {} },
+            ],
+          }),
+        },
+      });
+
+      const settings = readBudgetSettings();
+      expect(budgetForMonth(settings, "2025-03", "GBP")).toEqual({
+        currency: "EUR",
+        limits: { Food: 10 },
+      });
+      expect(budgetForMonth(settings, "2025-06", "GBP")).toEqual({
+        currency: "USD",
+        limits: { Food: 20 },
+      });
+      expect(budgetForMonth(settings, "2024-12", "GBP")).toEqual({
+        currency: "GBP",
+        limits: {},
+      });
+      expect(defaultBudgetStart(settings.revisions, "2025-06")).toBe(
+        "2025-06-01",
+      );
+      expect(defaultBudgetStart(settings.revisions, "2025-04")).toBe(
+        "2025-04-01",
+      );
+    });
+
+    it("replaces the revision that starts on the same date", () => {
+      expect(
+        upsertBudgetRevision(
+          [
+            {
+              effectiveFrom: "2025-01-01",
+              currency: "EUR",
+              limits: { Food: 10 },
+            },
+          ],
+          {
+            effectiveFrom: "2025-03-01",
+            currency: "EUR",
+            limits: { Food: 30 },
+          },
+        ),
+      ).toEqual([
+        {
+          effectiveFrom: "2025-01-01",
+          currency: "EUR",
+          limits: { Food: 10 },
+        },
+        {
+          effectiveFrom: "2025-03-01",
+          currency: "EUR",
+          limits: { Food: 30 },
+        },
+      ]);
     });
 
     it("throws when the saved budget data is not an object", () => {
       usePortfolioPreferences.setState({
         values: { hb_budget_limits: JSON.stringify([]) },
       });
-      expect(() => readBudgetSettings("USD")).toThrow(
+      expect(() => readBudgetSettings()).toThrow(
         "Saved budget limits are not valid.",
       );
     });

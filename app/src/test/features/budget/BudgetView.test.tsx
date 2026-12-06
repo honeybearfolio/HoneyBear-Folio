@@ -1,9 +1,72 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import BudgetView from "../../../features/budget/BudgetView";
+import { ORIGINAL_BUDGET_START } from "../../../features/budget/budget-data";
 import { useNumberFormatStore } from "../../../stores/number-format";
 import { usePortfolioPreferences } from "../../../stores/portfolio-preferences";
 import { rust } from "../../../api/tauri-client";
+
+vi.mock("../../../components/ui/CustomSelect", () => ({
+  default: ({
+    value,
+    onChange,
+    options,
+    "aria-label": ariaLabel,
+  }: {
+    value: string | number;
+    onChange: (value: string | number) => void;
+    options: { value: string | number; label: string }[];
+    "aria-label"?: string;
+  }) => (
+    <select
+      aria-label={ariaLabel}
+      value={String(value)}
+      onChange={(event) => {
+        onChange(event.target.value);
+      }}
+    >
+      {options.map((option) => (
+        <option key={String(option.value)} value={String(option.value)}>
+          {typeof option.label === "string"
+            ? option.label
+            : String(option.value)}
+        </option>
+      ))}
+    </select>
+  ),
+}));
+
+vi.mock("react-datepicker", () => ({
+  default: ({
+    id,
+    selected,
+    onChange,
+    "aria-label": ariaLabel,
+  }: {
+    id?: string;
+    selected?: Date | null;
+    onChange: (date: Date | null) => void;
+    "aria-label"?: string;
+  }) => (
+    <input
+      id={id}
+      aria-label={ariaLabel}
+      value={
+        selected
+          ? `${String(selected.getFullYear())}-${String(selected.getMonth() + 1).padStart(2, "0")}-${String(selected.getDate()).padStart(2, "0")}`
+          : ""
+      }
+      onChange={(event) => {
+        const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(event.target.value);
+        onChange(
+          match
+            ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+            : null,
+        );
+      }}
+    />
+  ),
+}));
 
 vi.mock("../../../api/tauri-client", () => ({
   loadAllTransactions: vi.fn().mockResolvedValue([]),
@@ -50,14 +113,24 @@ describe("BudgetView", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add budget" }));
 
     expect(await screen.findByText("Groceries")).toBeInTheDocument();
+    const now = new Date();
+    const month = `${String(now.getFullYear())}-${String(now.getMonth() + 1).padStart(2, "0")}`;
     expect(
       JSON.parse(
         usePortfolioPreferences.getState().values.hb_budget_limits ?? "{}",
       ),
-    ).toEqual({ currency: "USD", limits: { Groceries: 250.5 } });
+    ).toEqual({
+      revisions: [
+        {
+          effectiveFrom: `${month}-01`,
+          currency: "USD",
+          limits: { Groceries: 250.5 },
+        },
+      ],
+    });
   });
 
-  it("uses the saved budget currency after the reporting currency changes", async () => {
+  it("keeps the previous budget when a new one starts on a later date", async () => {
     usePortfolioPreferences.setState({
       values: {
         hb_budget_limits: JSON.stringify({
@@ -67,7 +140,84 @@ describe("BudgetView", () => {
       },
     });
     render(<BudgetView />);
-    expect(await screen.findByText(/Budget currency: EUR/)).toBeInTheDocument();
+
+    expect(await screen.findByLabelText("Currency")).toHaveValue("EUR");
     expect(rust.get_accounts).toHaveBeenCalledWith({ targetCurrency: "EUR" });
+    fireEvent.change(screen.getByLabelText("Starts on"), {
+      target: { value: "2024-06-15" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("Category"), {
+      target: { value: "Rent" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("0,00"), {
+      target: { value: "40" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add budget" }));
+
+    expect(await screen.findByText("Rent")).toBeInTheDocument();
+    expect(
+      JSON.parse(
+        usePortfolioPreferences.getState().values.hb_budget_limits ?? "{}",
+      ),
+    ).toEqual({
+      revisions: [
+        {
+          effectiveFrom: ORIGINAL_BUDGET_START,
+          currency: "EUR",
+          limits: { Food: 25 },
+        },
+        {
+          effectiveFrom: "2024-06-15",
+          currency: "EUR",
+          limits: { Food: 25, Rent: 40 },
+        },
+      ],
+    });
+  });
+
+  it("saves a currency change without dropping earlier limits", async () => {
+    usePortfolioPreferences.setState({
+      values: {
+        hb_budget_limits: JSON.stringify({
+          revisions: [
+            {
+              effectiveFrom: "2020-01-01",
+              currency: "EUR",
+              limits: { Food: 25 },
+            },
+          ],
+        }),
+      },
+    });
+    render(<BudgetView />);
+
+    const now = new Date();
+    const month = `${String(now.getFullYear())}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+    fireEvent.change(await screen.findByLabelText("Currency"), {
+      target: { value: "USD" },
+    });
+
+    expect(await screen.findByLabelText("Currency")).toHaveValue("USD");
+    await waitFor(() => {
+      expect(rust.get_accounts).toHaveBeenCalledWith({ targetCurrency: "USD" });
+    });
+    expect(
+      JSON.parse(
+        usePortfolioPreferences.getState().values.hb_budget_limits ?? "{}",
+      ),
+    ).toEqual({
+      revisions: [
+        {
+          effectiveFrom: "2020-01-01",
+          currency: "EUR",
+          limits: { Food: 25 },
+        },
+        {
+          effectiveFrom: `${month}-01`,
+          currency: "USD",
+          limits: { Food: 25 },
+        },
+      ],
+    });
   });
 });
