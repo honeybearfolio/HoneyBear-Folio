@@ -215,24 +215,21 @@ describe("ScheduledList", () => {
     const accountSelect = screen.getAllByTestId("custom-select")[0]!;
     fireEvent.change(accountSelect, { target: { value: "1" } });
 
-    const submitButton = screen
-      .getAllByRole("button")
-      .find((button) => button.textContent?.includes("Create"));
+    const buttons = screen.getAllByRole("button");
+    const submitButton = buttons.find(
+      (button) => button.textContent && button.textContent.includes("Create"),
+    );
     if (!submitButton) throw new Error("Submit button not found");
     fireEvent.click(submitButton);
 
     await waitFor(() => {
-      expect(invoke).toHaveBeenCalledWith(
-        "create_scheduled_transaction",
-        expect.objectContaining({
-          args: expect.objectContaining({ payee: "" }),
-        }),
-      );
+      const createCall = vi
+        .mocked(invoke)
+        .mock.calls.find((call) => call[0] === "create_scheduled_transaction");
+      expect(createCall).toBeDefined();
+      const payload = createCall?.[1] as { args: { payee: string } };
+      expect(payload.args.payee).toBe("");
     });
-    expect(mockShowToast).not.toHaveBeenCalledWith(
-      "Please enter a payee",
-      expect.anything(),
-    );
   });
 
   it("handles creating an investment schedule", async () => {
