@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { rust } from "../../api/tauri-client";
 import type {
   LiabilityWithLatestValue,
@@ -20,6 +20,13 @@ import { useNumberFormat } from "../../stores/number-format";
 import { useFormatDate, useFormatNumber } from "../../utils/format";
 import { ListSkeleton, ErrorState } from "../../components/ui/Skeleton";
 import { handleAsyncError, logError } from "../../utils/errors";
+import {
+  EXPANDED_LIABILITY_IDS_KEY,
+  readExpandedIds,
+  retainExpandedIds,
+  sameIdSet,
+  writeExpandedIds,
+} from "../../utils/expanded-ids";
 import LiabilityModal from "./LiabilityModal";
 import LiabilityValuationModal from "./LiabilityValuationModal";
 import "../../styles/Dashboard.css";
@@ -58,8 +65,9 @@ export default function LiabilityTracker({
   const [editingLiability, setEditingLiability] =
     useState<LiabilityWithLatestValue | null>(null);
   const [expandedLiabilityIds, setExpandedLiabilityIds] = useState<Set<number>>(
-    new Set(),
+    () => readExpandedIds(EXPANDED_LIABILITY_IDS_KEY),
   );
+  const expandedLiabilityIdsRef = useRef(expandedLiabilityIds);
   const [valuationsMap, setValuationsMap] = useState<
     Record<number, LiabilityValuation[]>
   >({});
@@ -80,7 +88,7 @@ export default function LiabilityTracker({
   }, []);
 
   const fetchLiabilities = useCallback(
-    async (mode: "page" | "refresh" = "refresh") => {
+    async (mode: "page" | "refresh" = "refresh", expandId?: number) => {
       try {
         const data = await rust.get_liabilities({
           targetCurrency: appCurrency || "USD",
@@ -88,9 +96,19 @@ export default function LiabilityTracker({
         });
         setLiabilities(data);
         setFetchError(null);
-        const activeData = data.filter((l) => !l.archived);
-        setExpandedLiabilityIds(new Set(activeData.map((l) => l.id)));
-        await Promise.all(activeData.map((l) => fetchValuations(l.id)));
+        const liveIds = new Set(data.map((liability) => liability.id));
+        const nextExpanded = retainExpandedIds(
+          expandedLiabilityIdsRef.current,
+          liveIds,
+          expandId,
+        );
+        if (!sameIdSet(expandedLiabilityIdsRef.current, nextExpanded)) {
+          expandedLiabilityIdsRef.current = nextExpanded;
+          setExpandedLiabilityIds(nextExpanded);
+        }
+        await Promise.all(
+          [...nextExpanded].map((liabilityId) => fetchValuations(liabilityId)),
+        );
       } catch (e) {
         if (mode === "page") {
           handleAsyncError({
@@ -122,6 +140,11 @@ export default function LiabilityTracker({
     })();
   }, [fetchLiabilities]);
 
+  useEffect(() => {
+    expandedLiabilityIdsRef.current = expandedLiabilityIds;
+    writeExpandedIds(EXPANDED_LIABILITY_IDS_KEY, expandedLiabilityIds);
+  }, [expandedLiabilityIds]);
+
   const handleExpand = useCallback(
     (liabilityId: number) => {
       setExpandedLiabilityIds((prev) => {
@@ -132,6 +155,7 @@ export default function LiabilityTracker({
           next.add(liabilityId);
           void fetchValuations(liabilityId);
         }
+        expandedLiabilityIdsRef.current = next;
         return next;
       });
     },
@@ -151,6 +175,7 @@ export default function LiabilityTracker({
         setExpandedLiabilityIds((prev) => {
           const next = new Set(prev);
           next.delete(liability.id);
+          expandedLiabilityIdsRef.current = next;
           return next;
         });
         await fetchLiabilities();
@@ -224,12 +249,15 @@ export default function LiabilityTracker({
     [confirm, t, showToast, fetchValuations, fetchLiabilities, onUpdate],
   );
 
-  const handleLiabilitySaved = useCallback(async () => {
-    setShowLiabilityModal(false);
-    setEditingLiability(null);
-    await fetchLiabilities();
-    onUpdate?.();
-  }, [fetchLiabilities, onUpdate]);
+  const handleLiabilitySaved = useCallback(
+    async (id: number) => {
+      setShowLiabilityModal(false);
+      setEditingLiability(null);
+      await fetchLiabilities("refresh", id);
+      onUpdate?.();
+    },
+    [fetchLiabilities, onUpdate],
+  );
 
   const handleValuationSaved = useCallback(async () => {
     setShowValuationModal(false);
@@ -524,8 +552,8 @@ export default function LiabilityTracker({
             setShowLiabilityModal(false);
             setEditingLiability(null);
           }}
-          onSaved={() => {
-            void handleLiabilitySaved();
+          onSaved={(id) => {
+            void handleLiabilitySaved(id);
           }}
         />
       )}

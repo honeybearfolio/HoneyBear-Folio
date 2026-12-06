@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { rust } from "../../api/tauri-client";
 import type { AssetWithLatestValue, AssetValuation } from "../../api/types";
 import {
@@ -17,6 +17,13 @@ import { useNumberFormat } from "../../stores/number-format";
 import { useFormatDate, useFormatNumber } from "../../utils/format";
 import { ListSkeleton, ErrorState } from "../../components/ui/Skeleton";
 import { handleAsyncError, logError } from "../../utils/errors";
+import {
+  EXPANDED_ASSET_IDS_KEY,
+  readExpandedIds,
+  retainExpandedIds,
+  sameIdSet,
+  writeExpandedIds,
+} from "../../utils/expanded-ids";
 import AssetModal from "./AssetModal";
 import ValuationModal from "./ValuationModal";
 import "../../styles/Dashboard.css";
@@ -50,9 +57,10 @@ export default function AssetTracker({ onUpdate }: AssetTrackerProps = {}) {
   const [editingAsset, setEditingAsset] = useState<AssetWithLatestValue | null>(
     null,
   );
-  const [expandedAssetIds, setExpandedAssetIds] = useState<Set<number>>(
-    new Set(),
+  const [expandedAssetIds, setExpandedAssetIds] = useState<Set<number>>(() =>
+    readExpandedIds(EXPANDED_ASSET_IDS_KEY),
   );
+  const expandedAssetIdsRef = useRef(expandedAssetIds);
   const [valuationsMap, setValuationsMap] = useState<
     Record<number, AssetValuation[]>
   >({});
@@ -71,7 +79,7 @@ export default function AssetTracker({ onUpdate }: AssetTrackerProps = {}) {
   }, []);
 
   const fetchAssets = useCallback(
-    async (mode: "page" | "refresh" = "refresh") => {
+    async (mode: "page" | "refresh" = "refresh", expandId?: number) => {
       try {
         const data = await rust.get_assets({
           targetCurrency: appCurrency || "USD",
@@ -79,9 +87,19 @@ export default function AssetTracker({ onUpdate }: AssetTrackerProps = {}) {
         });
         setAssets(data);
         setFetchError(null);
-        const activeData = data.filter((a) => !a.archived);
-        setExpandedAssetIds(new Set(activeData.map((a) => a.id)));
-        await Promise.all(activeData.map((a) => fetchValuations(a.id)));
+        const liveIds = new Set(data.map((asset) => asset.id));
+        const nextExpanded = retainExpandedIds(
+          expandedAssetIdsRef.current,
+          liveIds,
+          expandId,
+        );
+        if (!sameIdSet(expandedAssetIdsRef.current, nextExpanded)) {
+          expandedAssetIdsRef.current = nextExpanded;
+          setExpandedAssetIds(nextExpanded);
+        }
+        await Promise.all(
+          [...nextExpanded].map((assetId) => fetchValuations(assetId)),
+        );
       } catch (e) {
         if (mode === "page") {
           handleAsyncError({
@@ -113,6 +131,11 @@ export default function AssetTracker({ onUpdate }: AssetTrackerProps = {}) {
     })();
   }, [fetchAssets]);
 
+  useEffect(() => {
+    expandedAssetIdsRef.current = expandedAssetIds;
+    writeExpandedIds(EXPANDED_ASSET_IDS_KEY, expandedAssetIds);
+  }, [expandedAssetIds]);
+
   const handleExpand = useCallback(
     (assetId: number) => {
       setExpandedAssetIds((prev) => {
@@ -123,6 +146,7 @@ export default function AssetTracker({ onUpdate }: AssetTrackerProps = {}) {
           next.add(assetId);
           void fetchValuations(assetId);
         }
+        expandedAssetIdsRef.current = next;
         return next;
       });
     },
@@ -142,6 +166,7 @@ export default function AssetTracker({ onUpdate }: AssetTrackerProps = {}) {
         setExpandedAssetIds((prev) => {
           const next = new Set(prev);
           next.delete(asset.id);
+          expandedAssetIdsRef.current = next;
           return next;
         });
         await fetchAssets();
@@ -211,12 +236,15 @@ export default function AssetTracker({ onUpdate }: AssetTrackerProps = {}) {
     [confirm, t, showToast, fetchValuations, fetchAssets, onUpdate],
   );
 
-  const handleAssetSaved = useCallback(async () => {
-    setShowAssetModal(false);
-    setEditingAsset(null);
-    await fetchAssets();
-    onUpdate?.();
-  }, [fetchAssets, onUpdate]);
+  const handleAssetSaved = useCallback(
+    async (id: number) => {
+      setShowAssetModal(false);
+      setEditingAsset(null);
+      await fetchAssets("refresh", id);
+      onUpdate?.();
+    },
+    [fetchAssets, onUpdate],
+  );
 
   const handleValuationSaved = useCallback(async () => {
     setShowValuationModal(false);
@@ -509,8 +537,8 @@ export default function AssetTracker({ onUpdate }: AssetTrackerProps = {}) {
             setShowAssetModal(false);
             setEditingAsset(null);
           }}
-          onSaved={() => {
-            void handleAssetSaved();
+          onSaved={(id) => {
+            void handleAssetSaved(id);
           }}
         />
       )}

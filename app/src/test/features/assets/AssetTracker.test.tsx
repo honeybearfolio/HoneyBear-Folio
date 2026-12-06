@@ -1,6 +1,7 @@
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import AssetTracker from "../../../features/assets/AssetTracker";
+import { EXPANDED_ASSET_IDS_KEY } from "../../../utils/expanded-ids";
 import { invoke } from "@tauri-apps/api/core";
 
 vi.mock("../../../utils/format", () => ({
@@ -96,6 +97,7 @@ const MOCK_ASSETS = [
 describe("AssetTracker", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    sessionStorage.clear();
     mockShowToast.mockReset();
     mockedInvoke.mockImplementation((cmd: string) => {
       if (cmd === "get_assets") return Promise.resolve(MOCK_ASSETS);
@@ -216,14 +218,49 @@ describe("AssetTracker", () => {
     render(<AssetTracker />);
     await waitFor(() => {
       expect(screen.getByText("House")).toBeInTheDocument();
-      expect(screen.getAllByText("Value History").length).toBeGreaterThan(0);
-      expect(screen.getAllByTitle("Hide valuations").length).toBeGreaterThan(0);
+      expect(screen.getAllByTitle("Show valuations")).toHaveLength(2);
     });
+    expect(screen.queryByText("Value History")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getAllByTitle("Hide valuations")[0]!);
+    fireEvent.click(screen.getAllByTitle("Show valuations")[0]!);
 
     await waitFor(() => {
-      expect(screen.getAllByTitle("Show valuations").length).toBeGreaterThan(0);
+      expect(screen.getByText("Value History")).toBeInTheDocument();
+      expect(screen.getByTitle("Hide valuations")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTitle("Hide valuations"));
+
+    await waitFor(() => {
+      expect(screen.getAllByTitle("Show valuations")).toHaveLength(2);
+      expect(sessionStorage.getItem(EXPANDED_ASSET_IDS_KEY)).toBe("[]");
+    });
+  });
+
+  it("keeps collapsed rows collapsed after a refresh", async () => {
+    render(<AssetTracker />);
+    await waitFor(() => {
+      expect(screen.getAllByTitle("Show valuations")).toHaveLength(2);
+    });
+
+    fireEvent.click(screen.getAllByTitle("Archive")[0]!);
+
+    await waitFor(() => {
+      expect(mockedInvoke).toHaveBeenCalledWith("set_asset_archived", {
+        id: 1,
+        archived: true,
+      });
+    });
+    expect(screen.queryByText("Value History")).not.toBeInTheDocument();
+  });
+
+  it("restores open rows for the session", async () => {
+    sessionStorage.setItem(EXPANDED_ASSET_IDS_KEY, JSON.stringify([1]));
+    render(<AssetTracker />);
+    await waitFor(() => {
+      expect(screen.getByText("Value History")).toBeInTheDocument();
+      expect(screen.getByTitle("Hide valuations")).toBeInTheDocument();
+      expect(screen.getAllByTitle("Show valuations")).toHaveLength(1);
     });
   });
 
@@ -261,8 +298,8 @@ describe("AssetTracker", () => {
       expect(screen.getByText("House")).toBeInTheDocument();
     });
 
-    // Open the add valuation modal for the first asset
-    const addValuationButtons = screen.getAllByText("Add Valuation");
+    fireEvent.click(screen.getAllByTitle("Show valuations")[0]!);
+    const addValuationButtons = await screen.findAllByText("Add Valuation");
     fireEvent.click(addValuationButtons[0]!);
 
     await waitFor(() => {
@@ -298,7 +335,7 @@ describe("AssetTracker", () => {
       expect(screen.getByText("House")).toBeInTheDocument();
     });
 
-    // Assets are auto-expanded; wait for the valuation delete button
+    fireEvent.click(screen.getAllByTitle("Show valuations")[0]!);
     await waitFor(() => {
       expect(screen.getAllByTitle("Delete").length).toBeGreaterThan(0);
     });
@@ -312,16 +349,33 @@ describe("AssetTracker", () => {
 
   it("calls onUpdate after saving an asset", async () => {
     const onUpdate = vi.fn();
+    const createdAsset = {
+      id: 3,
+      name: "Boat",
+      category: "other",
+      currency: "USD",
+      notes: null,
+      latest_value: undefined,
+      latest_date: null,
+      exchange_rate: 1,
+    };
+    let created = false;
     mockedInvoke.mockImplementation((cmd: string) => {
-      if (cmd === "get_assets") return Promise.resolve(MOCK_ASSETS);
+      if (cmd === "get_assets") {
+        return Promise.resolve(
+          created ? [...MOCK_ASSETS, createdAsset] : MOCK_ASSETS,
+        );
+      }
       if (cmd === "get_valuations") return Promise.resolve([]);
-      if (cmd === "create_asset")
+      if (cmd === "create_asset") {
+        created = true;
         return Promise.resolve({
           id: 3,
           name: "Boat",
           category: "other",
           currency: "USD",
         });
+      }
       return Promise.resolve(undefined);
     });
 
@@ -344,6 +398,9 @@ describe("AssetTracker", () => {
 
     await waitFor(() => {
       expect(onUpdate).toHaveBeenCalled();
+      expect(screen.getByText("Boat")).toBeInTheDocument();
     });
+    expect(screen.getAllByText("Value History")).toHaveLength(1);
+    expect(screen.getAllByTitle("Show valuations")).toHaveLength(2);
   });
 });

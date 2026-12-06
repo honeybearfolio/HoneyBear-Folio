@@ -18,7 +18,7 @@ import "../../styles/Modal.css";
 interface LiabilityModalProps {
   liability?: LiabilityWithLatestValue | null;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (id: number) => void;
 }
 
 export default function LiabilityModal({
@@ -44,6 +44,7 @@ export default function LiabilityModal({
     }
 
     try {
+      let savedId: number;
       if (liability) {
         await rust.update_liability({
           id: liability.id,
@@ -52,17 +53,19 @@ export default function LiabilityModal({
           ...(currency ? { currency } : {}),
           ...(notes.trim() ? { notes: notes.trim() } : {}),
         });
+        savedId = liability.id;
         showToast(t("liabilities.updated"), { type: "success" });
       } else {
-        await rust.create_liability({
+        const created = await rust.create_liability({
           name: nameTrimmed,
           category,
           ...(currency ? { currency } : {}),
           ...(notes.trim() ? { notes: notes.trim() } : {}),
         });
+        savedId = created.id;
         showToast(t("liabilities.created"), { type: "success" });
       }
-      onSaved();
+      onSaved(savedId);
     } catch (err) {
       handleAsyncError({
         context: "Failed to save liability",
