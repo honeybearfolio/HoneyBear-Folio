@@ -86,6 +86,43 @@ describe("AutocompleteInput", () => {
     expect(screen.getByText("Transfer")).toBeInTheDocument();
   });
 
+  it("opens upward when the field is near the bottom of the viewport", () => {
+    const rect = {
+      top: 700,
+      bottom: 732,
+      left: 16,
+      right: 216,
+      width: 200,
+      height: 32,
+      x: 16,
+      y: 700,
+      toJSON() {
+        return {};
+      },
+    } as DOMRect;
+    const spy = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockReturnValue(rect);
+
+    render(
+      <AutocompleteInput
+        value=""
+        onChange={vi.fn()}
+        suggestions={suggestions}
+        placeholder="Payee"
+      />,
+    );
+
+    fireEvent.focus(screen.getByPlaceholderText("Payee"));
+
+    const list = screen.getByRole("list");
+    expect(list.style.position).toBe("fixed");
+    expect(list.style.bottom).not.toBe("");
+    expect(list.style.top).toBe("auto");
+
+    spy.mockRestore();
+  });
+
   it("respects disabled attribute on input", () => {
     render(
       <AutocompleteInput

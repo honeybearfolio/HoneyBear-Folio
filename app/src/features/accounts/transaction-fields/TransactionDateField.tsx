@@ -45,6 +45,7 @@ export default function TransactionDateField({
       shouldCloseOnSelect={false}
       required={required}
       portalId="datepicker-portal"
+      popperProps={{ strategy: "fixed" }}
       className={inputClass}
     />
   );

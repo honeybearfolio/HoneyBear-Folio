@@ -1,6 +1,7 @@
 import type { Dispatch, SetStateAction } from "react";
 import { createPortal } from "react-dom";
 import { MoreVertical, Copy, Trash2, Check, X } from "lucide-react";
+import { actionMenuStyle } from "../../components/ui/fixedMenuPosition";
 import MaskedNumber from "../../components/ui/MaskedNumber";
 import { useTranslation } from "react-i18next";
 import { useParseNumber, useFormatDate } from "../../utils/format";
@@ -549,10 +550,10 @@ export default function TransactionRow({
                 } else {
                   const rect = e.currentTarget.getBoundingClientRect();
                   setMenuCoords({
-                    top: rect.top + window.scrollY,
-                    left: rect.left + window.scrollX,
-                    right: rect.right + window.scrollX,
-                    bottom: rect.bottom + window.scrollY,
+                    top: rect.top,
+                    left: rect.left,
+                    right: rect.right,
+                    bottom: rect.bottom,
                     width: rect.width,
                     height: rect.height,
                   });
@@ -569,19 +570,7 @@ export default function TransactionRow({
               createPortal(
                 <div
                   className="fixed z-50 w-44 bg-white dark:bg-slate-800 rounded-xl shadow-2xl border-2 border-slate-200 dark:border-slate-700 py-1.5 animate-fade-in action-menu-portal"
-                  style={{
-                    top:
-                      menuCoords.x !== undefined
-                        ? (menuCoords.y ?? 0)
-                        : (menuCoords.top ?? 0) + (menuCoords.height ?? 0) + 8,
-                    left:
-                      menuCoords.x !== undefined
-                        ? Math.min(menuCoords.x, window.innerWidth - 176 - 8)
-                        : Math.min(
-                            Math.max((menuCoords.right ?? 0) - 176, 8),
-                            window.innerWidth - 176 - 8,
-                          ),
-                  }}
+                  style={actionMenuStyle(menuCoords, 176, 112)}
                 >
                   <button
                     onClick={() => {

@@ -1,4 +1,7 @@
+import { useRef } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { useFixedMenuPosition } from "../../../components/ui/fixedMenuPosition";
 import type { TickerSuggestion } from "../account-details-types";
 import {
   getInputClassName,
@@ -30,9 +33,18 @@ export default function TickerField({
   required = false,
 }: TickerFieldProps) {
   const { t } = useTranslation();
+  const anchorRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const inputClass =
     `${className ?? getInputClassName(variant)} uppercase`.trim();
   const dropdownVisible = showSuggestions && suggestions.length > 0;
+  const menuStyle = useFixedMenuPosition(
+    dropdownVisible,
+    anchorRef,
+    menuRef,
+    suggestions.length,
+    variant === "inline" ? 256 : 0,
+  );
 
   const handleInputChange = (nextValue: string) => {
     const normalized = nextValue.toUpperCase();
@@ -41,7 +53,7 @@ export default function TickerField({
   };
 
   const field = (
-    <div className="relative">
+    <div ref={anchorRef} className="relative">
       <input
         type="text"
         required={required}
@@ -64,27 +76,29 @@ export default function TickerField({
           }
         }}
       />
-      {dropdownVisible && (
-        <div
-          className={`absolute z-50 w-full bg-white dark:bg-slate-800 rounded-lg shadow-lg border border-slate-200 dark:border-slate-700 mt-1 max-h-60 overflow-y-auto ${
-            variant === "inline"
-              ? "z-[100] w-64 border-2 rounded-xl shadow-xl"
-              : ""
-          }`}
-        >
-          {suggestions.map((suggestion, index) => (
-            <SuggestionItem
-              key={suggestion.symbol || String(index)}
-              suggestion={suggestion}
-              variant={variant}
-              onSelect={() => {
-                onSuggestionSelect(suggestion);
-                onShowSuggestionsChange(false);
-              }}
-            />
-          ))}
-        </div>
-      )}
+      {dropdownVisible &&
+        createPortal(
+          <div
+            ref={menuRef}
+            style={menuStyle}
+            className={`bg-white dark:bg-slate-800 rounded-lg shadow-lg border border-slate-200 dark:border-slate-700 max-h-60 overflow-y-auto ${
+              variant === "inline" ? "border-2 rounded-xl shadow-xl" : ""
+            }`}
+          >
+            {suggestions.map((suggestion, index) => (
+              <SuggestionItem
+                key={suggestion.symbol || String(index)}
+                suggestion={suggestion}
+                variant={variant}
+                onSelect={() => {
+                  onSuggestionSelect(suggestion);
+                  onShowSuggestionsChange(false);
+                }}
+              />
+            ))}
+          </div>,
+          document.body,
+        )}
     </div>
   );
 
