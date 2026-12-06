@@ -6,6 +6,7 @@ import {
   SkipForward,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { actionMenuStyle } from "../../components/ui/fixedMenuPosition";
 import { useFormatNumber, useFormatDate } from "../../utils/format";
 import type {
   AccountDetailsAccount,
@@ -160,10 +161,10 @@ export default function PendingOccurrences({
                 } else {
                   const rect = e.currentTarget.getBoundingClientRect();
                   setMenuCoords({
-                    top: rect.top + window.scrollY,
-                    left: rect.left + window.scrollX,
-                    right: rect.right + window.scrollX,
-                    bottom: rect.bottom + window.scrollY,
+                    top: rect.top,
+                    left: rect.left,
+                    right: rect.right,
+                    bottom: rect.bottom,
                     width: rect.width,
                     height: rect.height,
                   });
@@ -184,19 +185,7 @@ export default function PendingOccurrences({
               createPortal(
                 <div
                   className="fixed z-50 w-56 bg-white dark:bg-slate-800 rounded-xl shadow-2xl border-2 border-slate-200 dark:border-slate-700 py-1.5 animate-fade-in action-menu-portal"
-                  style={{
-                    top:
-                      menuCoords.x !== undefined
-                        ? (menuCoords.y ?? 0)
-                        : (menuCoords.top ?? 0) + (menuCoords.height ?? 0) + 8,
-                    left:
-                      menuCoords.x !== undefined
-                        ? Math.min(menuCoords.x, window.innerWidth - 224 - 8)
-                        : Math.min(
-                            Math.max((menuCoords.right ?? 0) - 224, 8),
-                            window.innerWidth - 224 - 8,
-                          ),
-                  }}
+                  style={actionMenuStyle(menuCoords, 224, 156)}
                 >
                   <button
                     onClick={() => {

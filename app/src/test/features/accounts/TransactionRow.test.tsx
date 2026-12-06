@@ -128,6 +128,24 @@ describe("TransactionRow", () => {
     expect(screen.getByRole("button", { name: "Delete" })).toBeInTheDocument();
   });
 
+  it("opens the action menu upward when the row is at the bottom of the viewport", () => {
+    renderRow({
+      menuOpenId: "tx1",
+      menuCoords: {
+        top: 740,
+        bottom: 768,
+        left: 600,
+        right: 640,
+        width: 40,
+        height: 28,
+      },
+    });
+
+    const menu = document.querySelector(".action-menu-portal") as HTMLElement;
+    expect(menu.style.bottom).not.toBe("");
+    expect(menu.style.top).toBe("");
+  });
+
   it("calls duplicateTransaction from context menu", async () => {
     const user = userEvent.setup();
     const { props } = renderRow({
