@@ -349,6 +349,11 @@ pub fn get_scheduled_transactions_db(
 #[serde(rename_all = "camelCase")]
 pub struct CreateScheduledTransactionArgs {
     pub account_id: i32,
+    /// Omitted or null payees are stored as an empty string.
+    #[serde(
+        default,
+        deserialize_with = "crate::models::deserialize_string_or_empty"
+    )]
     pub payee: String,
     pub amount: f64,
     pub category: Option<String>,
@@ -429,6 +434,11 @@ pub fn create_scheduled_transaction_db(
 pub struct UpdateScheduledTransactionArgs {
     pub id: i32,
     pub account_id: i32,
+    /// Omitted or null payees are stored as an empty string.
+    #[serde(
+        default,
+        deserialize_with = "crate::models::deserialize_string_or_empty"
+    )]
     pub payee: String,
     pub amount: f64,
     pub category: Option<String>,

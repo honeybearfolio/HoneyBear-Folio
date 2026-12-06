@@ -124,3 +124,21 @@ fn test_pending_occurrences_support_extended_lookahead() {
         .iter()
         .any(|occurrence| occurrence.date == "2024-03-01"));
 }
+
+#[test]
+fn test_scheduled_payee_is_optional() {
+    let args: CreateScheduledTransactionArgs = serde_json::from_str(
+        r#"{"accountId":1,"amount":-5,"recurrenceType":"every_n","startDate":"2024-01-01"}"#,
+    )
+    .unwrap();
+    assert_eq!(args.payee, "");
+
+    let (_dir, db_path) = setup_db();
+    let account = create_account_db(&db_path, "Cash".to_string(), 100.0, None, None).unwrap();
+    let mut create = base_args(account.id);
+    create.payee.clear();
+    let id = create_scheduled_transaction_db(&db_path, create).unwrap();
+    let stored = get_scheduled_transactions_db(&db_path).unwrap();
+    assert_eq!(stored[0].id, id);
+    assert_eq!(stored[0].payee, "");
+}

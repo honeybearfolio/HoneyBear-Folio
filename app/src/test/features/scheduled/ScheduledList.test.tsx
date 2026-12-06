@@ -207,6 +207,31 @@ describe("ScheduledList", () => {
     );
   });
 
+  it("creates a cash schedule without a payee", async () => {
+    renderWithStores(<ScheduledList />);
+    await waitFor(() => screen.getByText("Netflix"));
+
+    fireEvent.click(screen.getByText("Create"));
+    const accountSelect = screen.getAllByTestId("custom-select")[0]!;
+    fireEvent.change(accountSelect, { target: { value: "1" } });
+
+    const buttons = screen.getAllByRole("button");
+    const submitButton = buttons.find(
+      (button) => button.textContent && button.textContent.includes("Create"),
+    );
+    if (!submitButton) throw new Error("Submit button not found");
+    fireEvent.click(submitButton);
+
+    await waitFor(() => {
+      const createCall = vi
+        .mocked(invoke)
+        .mock.calls.find((call) => call[0] === "create_scheduled_transaction");
+      expect(createCall).toBeDefined();
+      const payload = createCall?.[1] as { args: { payee: string } };
+      expect(payload.args.payee).toBe("");
+    });
+  });
+
   it("handles creating an investment schedule", async () => {
     renderWithStores(<ScheduledList />);
     await waitFor(() => screen.getByText("Netflix"));

@@ -9,6 +9,11 @@ use tauri::AppHandle;
 pub struct CreateTransactionArgs {
     pub account_id: i32,
     pub date: String,
+    /// Omitted or null payees are stored as an empty string.
+    #[serde(
+        default,
+        deserialize_with = "crate::models::deserialize_string_or_empty"
+    )]
     pub payee: String,
     pub notes: Option<String>,
     pub category: Option<String>,
@@ -94,15 +99,18 @@ pub fn create_transaction_db(
 
         let tx = conn.transaction().map_err(|e| e.to_string())?;
 
-        // Check if payee matches another account for Transfer detection
-        let target_account_info: Option<i32> = tx
-            .query_row(
+        // A blank payee is not a transfer, even if some account name is empty.
+        let target_account_info: Option<i32> = if final_payee.trim().is_empty() {
+            None
+        } else {
+            tx.query_row(
                 "SELECT id FROM accounts WHERE name = ?1 AND id != ?2",
                 params![final_payee, args.account_id],
                 |row| row.get(0),
             )
             .optional()
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| e.to_string())?
+        };
 
         let final_category = if target_account_info.is_some() {
             Some("Transfer".to_string())
@@ -695,7 +703,10 @@ pub fn get_payees_db(db_path: &Path) -> Result<Vec<String>, String> {
         let conn = crate::db_init::open_db(db_path)?;
 
         let mut stmt = conn
-            .prepare("SELECT DISTINCT payee FROM transactions ORDER BY payee")
+            .prepare(
+                "SELECT DISTINCT payee FROM transactions \
+                 WHERE TRIM(payee) != '' ORDER BY payee",
+            )
             .map_err(|e| e.to_string())?;
         let payee_iter = stmt
             .query_map([], |row| row.get(0))
@@ -870,6 +881,11 @@ pub struct UpdateTransactionArgs {
     pub id: i32,
     pub account_id: i32,
     pub date: String,
+    /// Omitted or null payees are stored as an empty string.
+    #[serde(
+        default,
+        deserialize_with = "crate::models::deserialize_string_or_empty"
+    )]
     pub payee: String,
     pub notes: Option<String>,
     pub category: Option<String>,

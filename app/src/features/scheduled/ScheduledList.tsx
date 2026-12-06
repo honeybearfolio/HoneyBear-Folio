@@ -240,10 +240,6 @@ export default function ScheduledList() {
       showToast(t("scheduled.validation.account_required"), { type: "error" });
       return;
     }
-    if (formState.transactionType === "regular" && !formState.payee.trim()) {
-      showToast(t("scheduled.validation.payee_required"), { type: "error" });
-      return;
-    }
     if (
       formState.transactionType === "investment" &&
       !formState.ticker.trim()
