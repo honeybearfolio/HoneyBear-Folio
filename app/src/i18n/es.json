@@ -712,7 +712,6 @@
   "scheduled.deleted_success": "Transacción programada eliminada",
   "scheduled.error_generic": "Algo salió mal. Inténtalo de nuevo.",
   "scheduled.validation.account_required": "Selecciona una cuenta",
-  "scheduled.validation.payee_required": "Introduce un beneficiario",
   "scheduled.validation.days_required": "Selecciona al menos un día de la semana",
   "scheduled.validation.ticker_required": "Introduce un símbolo de ticker",
   "scheduled.type.regular": "Efectivo",

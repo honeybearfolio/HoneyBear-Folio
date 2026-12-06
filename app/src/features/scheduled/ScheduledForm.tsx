@@ -172,7 +172,7 @@ export default function ScheduledForm({
               </div>
               <div>
                 <label className="form-label">
-                  {t("scheduled.field.payee")} *
+                  {t("scheduled.field.payee")}
                 </label>
                 <input
                   type="text"

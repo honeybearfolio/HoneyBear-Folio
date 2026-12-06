@@ -712,7 +712,6 @@
   "scheduled.deleted_success": "Scheduled transaction deleted",
   "scheduled.error_generic": "Something went wrong. Please try again.",
   "scheduled.validation.account_required": "Please select an account",
-  "scheduled.validation.payee_required": "Please enter a payee",
   "scheduled.validation.days_required": "Please select at least one day of the week",
   "scheduled.validation.ticker_required": "Please enter a ticker symbol",
   "scheduled.type.regular": "Cash",

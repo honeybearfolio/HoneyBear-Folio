@@ -390,3 +390,50 @@ fn test_create_transaction_with_ticker_shares_price_fee() {
         .unwrap();
     assert!((account.balance - (-505.0)).abs() < 1e-6);
 }
+
+#[test]
+fn test_create_transaction_args_payee_is_optional() {
+    let args: crate::CreateTransactionArgs = serde_json::from_str(
+        r#"{"accountId":1,"date":"2024-01-01","amount":-12.5,"notes":"no payee"}"#,
+    )
+    .unwrap();
+    assert_eq!(args.payee, "");
+    assert_eq!(args.notes.as_deref(), Some("no payee"));
+
+    let cleared: crate::CreateTransactionArgs =
+        serde_json::from_str(r#"{"accountId":1,"date":"2024-01-01","amount":1,"payee":null}"#)
+            .unwrap();
+    assert_eq!(cleared.payee, "");
+}
+
+#[test]
+fn test_create_transaction_allows_empty_payee() {
+    let (_dir, db_path) = setup_db();
+    let account = crate::create_account_db(&db_path, "Cash".to_string(), 0.0, None, None).unwrap();
+
+    let tx = crate::create_transaction_db(
+        &db_path,
+        crate::CreateTransactionArgs {
+            account_id: account.id,
+            date: "2024-02-02".to_string(),
+            payee: String::new(),
+            notes: None,
+            category: Some("Misc".to_string()),
+            amount: -4.0,
+            ticker: None,
+            shares: None,
+            price_per_share: None,
+            fee: None,
+            currency: None,
+        },
+    )
+    .unwrap();
+
+    assert_eq!(tx.payee, "");
+    assert_eq!(tx.category.as_deref(), Some("Misc"));
+
+    let stored = crate::get_transactions_db(&db_path, account.id).unwrap();
+    assert_eq!(stored.len(), 1);
+    assert_eq!(stored[0].payee, "");
+    assert!(crate::get_payees_db(&db_path).unwrap().is_empty());
+}
