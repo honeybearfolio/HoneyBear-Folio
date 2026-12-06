@@ -1,4 +1,10 @@
-import type { Dispatch, SetStateAction } from "react";
+import {
+  useEffect,
+  useRef,
+  type Dispatch,
+  type KeyboardEvent,
+  type SetStateAction,
+} from "react";
 import { createPortal } from "react-dom";
 import { MoreVertical, Copy, Trash2, Check, X } from "lucide-react";
 import { actionMenuStyle } from "../../components/ui/fixedMenuPosition";
@@ -27,6 +33,7 @@ import {
   FeeField,
   resolveInlineBuySell,
 } from "./transaction-fields";
+import { shouldSaveEditOnEnter } from "./transaction-fields/utils";
 
 interface TransactionRowProps {
   tx: Transaction;
@@ -66,12 +73,14 @@ function EditActions({
   return (
     <div className="flex items-center justify-center gap-1">
       <button
+        type="button"
         onClick={onSave}
         className="p-1.5 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-900/30 rounded-lg transition-colors"
       >
         <Check className="w-4 h-4" />
       </button>
       <button
+        type="button"
         onClick={onCancel}
         className="p-1.5 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-900/30 rounded-lg transition-colors"
       >
@@ -116,6 +125,19 @@ export default function TransactionRow({
     setEditForm((current) => ({ ...current, ...patch }));
   };
 
+  const saveEditRef = useRef(saveEdit);
+  useEffect(() => {
+    saveEditRef.current = saveEdit;
+  });
+
+  const handleEditKeyDown = (event: KeyboardEvent<HTMLTableRowElement>) => {
+    if (!shouldSaveEditOnEnter(event.nativeEvent)) return;
+    event.preventDefault();
+    window.setTimeout(() => {
+      void saveEditRef.current();
+    }, 0);
+  };
+
   const isBuy = resolveInlineBuySell(
     editForm.payee,
     editForm.shares,
@@ -133,6 +155,7 @@ export default function TransactionRow({
           setMenuOpenId(tx.id);
         }
       }}
+      onKeyDown={editingId === tx.id ? handleEditKeyDown : undefined}
     >
       {editingId === tx.id ? (
         <>

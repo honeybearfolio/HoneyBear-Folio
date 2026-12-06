@@ -33,6 +33,7 @@ export default function CurrencyField({
         }
       }}
       placeholder="Select currency"
+      submitFormOnEnter
     />
   );
 

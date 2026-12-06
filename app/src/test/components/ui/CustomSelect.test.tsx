@@ -278,4 +278,28 @@ describe("CustomSelect", () => {
       screen.getByRole("textbox", { name: "Search..." }),
     ).toBeInTheDocument();
   });
+
+  it("submits the parent form on Enter when the menu is closed", () => {
+    const onSubmit = vi.fn((event: { preventDefault: () => void }) => {
+      event.preventDefault();
+    });
+    render(
+      <form onSubmit={onSubmit}>
+        <CustomSelect
+          value="opt1"
+          onChange={() => {}}
+          options={options}
+          placeholder="Select something"
+          submitFormOnEnter
+        />
+      </form>,
+    );
+
+    fireEvent.keyDown(screen.getByRole("button"), { key: "Enter" });
+
+    expect(onSubmit).toHaveBeenCalled();
+    expect(
+      screen.queryByRole("textbox", { name: "Search..." }),
+    ).not.toBeInTheDocument();
+  });
 });
