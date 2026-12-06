@@ -337,8 +337,33 @@ describe("computeGoalProgress", () => {
     ).toEqual({
       sourceType: "holding",
       accountId: null,
+      assetId: null,
+      liabilityId: null,
       ticker: null,
       allocationPercent: 25,
     });
+  });
+
+  it("adds an asset value and subtracts a liability", () => {
+    const result = progress(
+      [
+        { sourceType: "asset", assetId: 7, allocationPercent: 100 },
+        { sourceType: "liability", liabilityId: 3, allocationPercent: 50 },
+        { sourceType: "asset", assetId: 8, allocationPercent: 100 },
+        { sourceType: "liability", liabilityId: null, allocationPercent: 100 },
+      ],
+      {
+        assets: [
+          { id: 7, name: "House", value: 2000, exchangeRate: 1.1 },
+          { id: 8, name: "Car", value: null, exchangeRate: 1 },
+        ],
+        liabilities: [{ id: 3, name: "Mortgage", value: 400, exchangeRate: 1 }],
+      },
+    );
+    expect(result.current).toBeCloseTo(2000);
+    expect(result.contributions[0]?.amount).toBeCloseTo(2200);
+    expect(result.contributions[1]?.amount).toBeCloseTo(-200);
+    expect(result.contributions[2]?.missing).toBe(true);
+    expect(result.contributions[3]?.missing).toBe(true);
   });
 });

@@ -311,8 +311,10 @@ export interface LiabilityWithLatestValue {
 export interface GoalLink {
   id: number;
   goal_id: number;
-  source_type: "account" | "holding";
+  source_type: "account" | "holding" | "asset" | "liability";
   account_id?: number | null;
+  asset_id?: number | null;
+  liability_id?: number | null;
   ticker?: string | null;
   allocation_percent: number;
 }
@@ -333,8 +335,10 @@ export interface Goal {
 }
 
 export interface GoalLinkInput {
-  sourceType: "account" | "holding";
+  sourceType: "account" | "holding" | "asset" | "liability";
   accountId?: number | null;
+  assetId?: number | null;
+  liabilityId?: number | null;
   ticker?: string | null;
   allocationPercent: number;
 }

@@ -312,6 +312,9 @@ describe("GoalsView", () => {
     mockedInvoke.mockImplementation((cmd: string) => {
       if (cmd === "get_goals") return Promise.resolve(GOALS);
       if (cmd === "get_accounts") return Promise.resolve(ACCOUNTS);
+      if (cmd === "get_assets" || cmd === "get_liabilities") {
+        return Promise.resolve([]);
+      }
       return Promise.reject(new Error("disk"));
     });
     mockConfirm.mockResolvedValue(true);
@@ -374,6 +377,8 @@ describe("GoalsView", () => {
             {
               sourceType: "account",
               accountId: 1,
+              assetId: null,
+              liabilityId: null,
               ticker: null,
               allocationPercent: 100,
             },

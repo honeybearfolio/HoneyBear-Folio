@@ -687,6 +687,8 @@ pub fn init_db_at_path(db_path: &Path) -> Result<(), String> {
             goal_id INTEGER NOT NULL,
             source_type TEXT NOT NULL,
             account_id INTEGER,
+            asset_id INTEGER,
+            liability_id INTEGER,
             ticker TEXT,
             allocation_percent REAL NOT NULL DEFAULT 100,
             FOREIGN KEY(goal_id) REFERENCES goals(id) ON DELETE CASCADE,
@@ -695,6 +697,10 @@ pub fn init_db_at_path(db_path: &Path) -> Result<(), String> {
             [],
         )
         .map_err(|e| e.to_string())?;
+
+        // Existing databases created goal_links before asset and liability sources.
+        let _ = conn.execute("ALTER TABLE goal_links ADD COLUMN asset_id INTEGER", []);
+        let _ = conn.execute("ALTER TABLE goal_links ADD COLUMN liability_id INTEGER", []);
 
         // Performance indexes
         conn.execute_batch(
@@ -710,7 +716,9 @@ pub fn init_db_at_path(db_path: &Path) -> Result<(), String> {
              CREATE INDEX IF NOT EXISTS idx_liability_valuations_liability_id ON liability_valuations(liability_id);
              CREATE INDEX IF NOT EXISTS idx_liability_valuations_date ON liability_valuations(date);
              CREATE INDEX IF NOT EXISTS idx_goal_links_goal_id ON goal_links(goal_id);
-             CREATE INDEX IF NOT EXISTS idx_goal_links_account_id ON goal_links(account_id);",
+             CREATE INDEX IF NOT EXISTS idx_goal_links_account_id ON goal_links(account_id);
+             CREATE INDEX IF NOT EXISTS idx_goal_links_asset_id ON goal_links(asset_id);
+             CREATE INDEX IF NOT EXISTS idx_goal_links_liability_id ON goal_links(liability_id);",
         )
         .map_err(|e| e.to_string())?;
 

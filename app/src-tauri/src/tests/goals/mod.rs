@@ -1,9 +1,11 @@
 use crate::accounts::{create_account_db, delete_account_db};
+use crate::assets::{create_asset_db, delete_asset_db};
 use crate::core::goals::{
     create_goal_db, delete_goal_db, get_goals_db, update_goal_db, GoalLinkInput, GoalWrite,
     UpdateGoalArgs,
 };
 use crate::core::llm_tools::tool_get_goals;
+use crate::liabilities::{create_liability_db, delete_liability_db};
 use crate::tests::common::setup_db;
 use rusqlite::Connection;
 use serde_json::json;
@@ -25,6 +27,8 @@ fn account_link(account_id: i32, allocation: f64) -> GoalLinkInput {
     GoalLinkInput {
         source_type: "account".to_string(),
         account_id: Some(account_id),
+        asset_id: None,
+        liability_id: None,
         ticker: None,
         allocation_percent: allocation,
     }
@@ -94,6 +98,8 @@ fn test_update_goal_replaces_links() {
                 links: vec![GoalLinkInput {
                     source_type: "holding".to_string(),
                     account_id: Some(account.id),
+                    asset_id: None,
+                    liability_id: None,
                     ticker: Some("VTI".to_string()),
                     allocation_percent: 25.0,
                 }],
@@ -171,6 +177,8 @@ fn test_goal_validation() {
         vec![GoalLinkInput {
             source_type: "account".to_string(),
             account_id: None,
+            asset_id: None,
+            liability_id: None,
             ticker: None,
             allocation_percent: 100.0,
         }],
@@ -184,6 +192,8 @@ fn test_goal_validation() {
         vec![GoalLinkInput {
             source_type: "holding".to_string(),
             account_id: None,
+            asset_id: None,
+            liability_id: None,
             ticker: Some("  ".to_string()),
             allocation_percent: 100.0,
         }],
@@ -196,6 +206,80 @@ fn test_goal_validation() {
     assert!(create_goal_db(&db_path, &duplicate)
         .unwrap_err()
         .contains("Duplicate"));
+}
+
+#[test]
+fn test_asset_and_liability_links_round_trip_and_delete() {
+    let (_dir, db_path) = setup_db();
+    let asset = create_asset_db(
+        &db_path,
+        "House".to_string(),
+        "property".to_string(),
+        Some("USD".to_string()),
+        None,
+    )
+    .unwrap();
+    let liability = create_liability_db(
+        &db_path,
+        "Mortgage".to_string(),
+        "loan".to_string(),
+        Some("USD".to_string()),
+        None,
+    )
+    .unwrap();
+
+    create_goal_db(
+        &db_path,
+        &sample_goal(
+            "Equity",
+            vec![
+                GoalLinkInput {
+                    source_type: "asset".to_string(),
+                    account_id: None,
+                    asset_id: Some(asset.id),
+                    liability_id: None,
+                    ticker: None,
+                    allocation_percent: 100.0,
+                },
+                GoalLinkInput {
+                    source_type: "liability".to_string(),
+                    account_id: None,
+                    asset_id: None,
+                    liability_id: Some(liability.id),
+                    ticker: None,
+                    allocation_percent: 50.0,
+                },
+            ],
+        ),
+    )
+    .unwrap();
+
+    let goals = get_goals_db(&db_path, None).unwrap();
+    assert_eq!(goals[0].links.len(), 2);
+    assert_eq!(goals[0].links[0].source_type, "asset");
+    assert_eq!(goals[0].links[0].asset_id, Some(asset.id));
+    assert_eq!(goals[0].links[1].source_type, "liability");
+    assert_eq!(goals[0].links[1].liability_id, Some(liability.id));
+
+    let missing_asset = sample_goal(
+        "Missing",
+        vec![GoalLinkInput {
+            source_type: "asset".to_string(),
+            account_id: None,
+            asset_id: None,
+            liability_id: None,
+            ticker: None,
+            allocation_percent: 100.0,
+        }],
+    );
+    assert!(create_goal_db(&db_path, &missing_asset)
+        .unwrap_err()
+        .contains("asset"));
+
+    delete_asset_db(&db_path, asset.id).unwrap();
+    delete_liability_db(&db_path, liability.id).unwrap();
+    let goals = get_goals_db(&db_path, None).unwrap();
+    assert!(goals[0].links.is_empty());
 }
 
 #[test]

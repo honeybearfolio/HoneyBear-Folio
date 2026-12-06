@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { rust } from "../../api/tauri-client";
-import type { Account, Goal } from "../../api/types";
+import type {
+  Account,
+  AssetWithLatestValue,
+  Goal,
+  GoalLink,
+  GoalLinkInput,
+  LiabilityWithLatestValue,
+} from "../../api/types";
 import {
   Archive,
   ArchiveRestore,
@@ -25,6 +32,7 @@ import {
   computeGoalProgress,
   type GoalProgress,
   type GoalStatus,
+  type ProgressBalance,
   type ProgressLink,
 } from "../../utils/goal-progress";
 import { goalColorClasses } from "./goal-colors";
@@ -42,9 +50,20 @@ const STATUS_CLASS: Record<GoalStatus, string> = {
     "bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300",
 };
 
+function trackedName(
+  items: ProgressBalance[],
+  id: number | null | undefined,
+  missingLabel: string,
+): string {
+  if (id == null) return missingLabel;
+  return items.find((item) => item.id === id)?.name ?? missingLabel;
+}
+
 function sourceLabel(
   link: ProgressLink,
   accounts: Account[],
+  assets: ProgressBalance[],
+  liabilities: ProgressBalance[],
   missingLabel: string,
   allAccountsLabel: string,
 ): string {
@@ -52,10 +71,38 @@ function sourceLabel(
     const account = accounts.find((item) => Number(item.id) === link.accountId);
     return account?.name ?? missingLabel;
   }
+  if (link.sourceType === "asset") {
+    return trackedName(assets, link.assetId, missingLabel);
+  }
+  if (link.sourceType === "liability") {
+    return trackedName(liabilities, link.liabilityId, missingLabel);
+  }
   const ticker = link.ticker ?? missingLabel;
   if (link.accountId == null) return `${ticker} · ${allAccountsLabel}`;
   const account = accounts.find((item) => Number(item.id) === link.accountId);
   return account ? `${ticker} · ${account.name}` : ticker;
+}
+
+function toLinkInput(link: GoalLink): GoalLinkInput {
+  return {
+    sourceType: link.source_type,
+    accountId: link.account_id ?? null,
+    assetId: link.asset_id ?? null,
+    liabilityId: link.liability_id ?? null,
+    ticker: link.ticker ?? null,
+    allocationPercent: link.allocation_percent,
+  };
+}
+
+function toProgressBalance(
+  item: AssetWithLatestValue | LiabilityWithLatestValue,
+): ProgressBalance {
+  return {
+    id: item.id,
+    name: item.name,
+    value: item.latest_value ?? null,
+    exchangeRate: item.exchange_rate || 1,
+  };
 }
 
 export default function GoalsView() {
@@ -68,6 +115,10 @@ export default function GoalsView() {
 
   const [goals, setGoals] = useState<Goal[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
+  const [assets, setAssets] = useState<AssetWithLatestValue[]>([]);
+  const [liabilities, setLiabilities] = useState<LiabilityWithLatestValue[]>(
+    [],
+  );
   const [holdingValues, setHoldingValues] = useState<HoldingValueMap>({});
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
@@ -85,21 +136,24 @@ export default function GoalsView() {
   const load = useCallback(
     async (mode: "page" | "refresh" = "refresh") => {
       try {
-        const [goalRows, accountRows] = await Promise.all([
-          rust.get_goals({ targetCurrency: appCurrency || "USD" }),
-          rust.get_accounts({ targetCurrency: appCurrency || "USD" }),
-        ]);
+        const currency = appCurrency || "USD";
+        const [goalRows, accountRows, assetRows, liabilityRows] =
+          await Promise.all([
+            rust.get_goals({ targetCurrency: currency }),
+            rust.get_accounts({ targetCurrency: currency }),
+            rust.get_assets({ targetCurrency: currency }),
+            rust.get_liabilities({ targetCurrency: currency }),
+          ]);
         let values: HoldingValueMap = {};
         try {
-          values = await fetchHoldingValuesForAccounts(
-            accountRows,
-            appCurrency || "USD",
-          );
+          values = await fetchHoldingValuesForAccounts(accountRows, currency);
         } catch (error) {
           logError("Failed to fetch holding values for goals", error);
         }
         setGoals(goalRows);
         setAccounts(accountRows);
+        setAssets(assetRows);
+        setLiabilities(liabilityRows);
         setHoldingValues(values);
         setFetchError(null);
       } catch (error) {
@@ -133,6 +187,12 @@ export default function GoalsView() {
     })();
   }, [load]);
 
+  const assetBalances = useMemo(() => assets.map(toProgressBalance), [assets]);
+  const liabilityBalances = useMemo(
+    () => liabilities.map(toProgressBalance),
+    [liabilities],
+  );
+
   const progressById = useMemo(() => {
     const map = new Map<number, GoalProgress>();
     for (const goal of goals) {
@@ -147,6 +207,8 @@ export default function GoalsView() {
           links: goal.links.map((link) => ({
             sourceType: link.source_type,
             accountId: link.account_id ?? null,
+            assetId: link.asset_id ?? null,
+            liabilityId: link.liability_id ?? null,
             ticker: link.ticker ?? null,
             allocationPercent: link.allocation_percent,
           })),
@@ -156,12 +218,14 @@ export default function GoalsView() {
             balance: account.balance,
             exchangeRate: account.exchange_rate || 1,
           })),
+          assets: assetBalances,
+          liabilities: liabilityBalances,
           holdingValues,
         }),
       );
     }
     return map;
-  }, [accounts, goals, holdingValues]);
+  }, [accounts, assetBalances, goals, holdingValues, liabilityBalances]);
 
   const activeGoals = goals.filter((goal) => !goal.archived);
   const visibleGoals = showArchived ? goals : activeGoals;
@@ -209,12 +273,7 @@ export default function GoalsView() {
         monthlyContribution: goal.monthly_contribution ?? null,
         notes: goal.notes ?? null,
         color: goal.color,
-        links: goal.links.map((link) => ({
-          sourceType: link.source_type,
-          accountId: link.account_id ?? null,
-          ticker: link.ticker ?? null,
-          allocationPercent: link.allocation_percent,
-        })),
+        links: goal.links.map(toLinkInput),
       });
       showToast(t(archived ? "goals.archived" : "goals.restored"), {
         type: "success",
@@ -455,7 +514,7 @@ export default function GoalsView() {
                       role="progressbar"
                       aria-valuenow={Math.min(
                         100,
-                        Math.round(progress.percent),
+                        Math.max(0, Math.round(progress.percent)),
                       )}
                       aria-valuemin={0}
                       aria-valuemax={100}
@@ -464,7 +523,7 @@ export default function GoalsView() {
                       <div
                         className={`h-full rounded-full ${colors.bar}`}
                         style={{
-                          width: `${String(Math.min(progress.percent, 100))}%`,
+                          width: `${String(Math.min(Math.max(progress.percent, 0), 100))}%`,
                         }}
                       />
                     </div>
@@ -513,6 +572,8 @@ export default function GoalsView() {
                           const label = sourceLabel(
                             item.link,
                             accounts,
+                            assetBalances,
+                            liabilityBalances,
                             t("goals.missing_source"),
                             t("goals.link.all_accounts"),
                           );
@@ -522,7 +583,7 @@ export default function GoalsView() {
                               : ` · ${String(item.link.allocationPercent)}%`;
                           return (
                             <div
-                              key={`${item.link.sourceType}-${String(item.link.accountId ?? "all")}-${item.link.ticker ?? ""}-${String(index)}`}
+                              key={`${item.link.sourceType}-${String(item.link.accountId ?? "all")}-${String(item.link.assetId ?? "")}-${String(item.link.liabilityId ?? "")}-${item.link.ticker ?? ""}-${String(index)}`}
                               className="flex items-center justify-between text-sm py-1"
                             >
                               <span className="text-slate-700 dark:text-slate-200">
@@ -552,6 +613,8 @@ export default function GoalsView() {
         <GoalModal
           goal={editingGoal}
           accounts={accounts}
+          assets={assets}
+          liabilities={liabilities}
           holdingValues={holdingValues}
           onClose={() => {
             setShowModal(false);
