@@ -11,7 +11,13 @@ const GOAL_COLORS: [&str; 6] = ["brand", "emerald", "sky", "amber", "rose", "vio
 #[serde(rename_all = "camelCase")]
 pub struct GoalLinkInput {
     pub source_type: String,
+    #[serde(default)]
     pub account_id: Option<i32>,
+    #[serde(default)]
+    pub asset_id: Option<i32>,
+    #[serde(default)]
+    pub liability_id: Option<i32>,
+    #[serde(default)]
     pub ticker: Option<String>,
     pub allocation_percent: f64,
 }
@@ -52,6 +58,8 @@ struct CleanGoal {
 struct CleanLink {
     source_type: String,
     account_id: Option<i32>,
+    asset_id: Option<i32>,
+    liability_id: Option<i32>,
     ticker: Option<String>,
     allocation_percent: f64,
 }
@@ -119,12 +127,18 @@ fn normalize_links(links: &[GoalLinkInput]) -> Result<Vec<CleanLink>, String> {
             return Err("Allocation must be between 1 and 100".to_string());
         }
 
-        let (account_id, ticker, key) = match source_type.as_str() {
+        let (account_id, asset_id, liability_id, ticker, key) = match source_type.as_str() {
             "account" => {
                 let account_id = link
                     .account_id
                     .ok_or_else(|| "Account link requires an account".to_string())?;
-                (Some(account_id), None, format!("account:{account_id}"))
+                (
+                    Some(account_id),
+                    None,
+                    None,
+                    None,
+                    format!("account:{account_id}"),
+                )
             }
             "holding" => {
                 let ticker = blank_to_none(link.ticker.clone())
@@ -135,7 +149,31 @@ fn normalize_links(links: &[GoalLinkInput]) -> Result<Vec<CleanLink>, String> {
                     }
                     None => format!("holding:*:{}", ticker.to_lowercase()),
                 };
-                (link.account_id, Some(ticker), key)
+                (link.account_id, None, None, Some(ticker), key)
+            }
+            "asset" => {
+                let asset_id = link
+                    .asset_id
+                    .ok_or_else(|| "Asset link requires an asset".to_string())?;
+                (
+                    None,
+                    Some(asset_id),
+                    None,
+                    None,
+                    format!("asset:{asset_id}"),
+                )
+            }
+            "liability" => {
+                let liability_id = link
+                    .liability_id
+                    .ok_or_else(|| "Liability link requires a liability".to_string())?;
+                (
+                    None,
+                    None,
+                    Some(liability_id),
+                    None,
+                    format!("liability:{liability_id}"),
+                )
             }
             _ => return Err("Unknown goal link type".to_string()),
         };
@@ -147,6 +185,8 @@ fn normalize_links(links: &[GoalLinkInput]) -> Result<Vec<CleanLink>, String> {
         clean.push(CleanLink {
             source_type,
             account_id,
+            asset_id,
+            liability_id,
             ticker,
             allocation_percent: allocation,
         });
@@ -158,12 +198,15 @@ fn normalize_links(links: &[GoalLinkInput]) -> Result<Vec<CleanLink>, String> {
 fn insert_links(conn: &Connection, goal_id: i32, links: &[CleanLink]) -> Result<(), String> {
     for link in links {
         conn.execute(
-            "INSERT INTO goal_links (goal_id, source_type, account_id, ticker, allocation_percent)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
+            "INSERT INTO goal_links (
+                goal_id, source_type, account_id, asset_id, liability_id, ticker, allocation_percent
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![
                 goal_id,
                 link.source_type,
                 link.account_id,
+                link.asset_id,
+                link.liability_id,
                 link.ticker,
                 link.allocation_percent
             ],
@@ -252,7 +295,8 @@ pub fn get_goals_db(db_path: &PathBuf, target_currency: Option<&str>) -> Result<
 
         let mut link_stmt = conn
             .prepare(
-                "SELECT id, goal_id, source_type, account_id, ticker, allocation_percent
+                "SELECT id, goal_id, source_type, account_id, asset_id, liability_id,
+                        ticker, allocation_percent
                  FROM goal_links
                  ORDER BY id ASC",
             )
@@ -264,8 +308,10 @@ pub fn get_goals_db(db_path: &PathBuf, target_currency: Option<&str>) -> Result<
                     goal_id: row.get(1)?,
                     source_type: row.get(2)?,
                     account_id: row.get(3)?,
-                    ticker: row.get(4)?,
-                    allocation_percent: row.get(5)?,
+                    asset_id: row.get(4)?,
+                    liability_id: row.get(5)?,
+                    ticker: row.get(6)?,
+                    allocation_percent: row.get(7)?,
                 })
             })
             .map_err(|e| e.to_string())?

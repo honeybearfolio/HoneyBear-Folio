@@ -2,7 +2,13 @@ import { useMemo, useState } from "react";
 import DatePicker from "react-datepicker";
 import type { Day } from "date-fns";
 import { rust } from "../../api/tauri-client";
-import type { Account, Goal, GoalLinkInput } from "../../api/types";
+import type {
+  Account,
+  AssetWithLatestValue,
+  Goal,
+  GoalLinkInput,
+  LiabilityWithLatestValue,
+} from "../../api/types";
 import {
   Modal,
   ModalHeader,
@@ -33,8 +39,10 @@ import "../../styles/datepicker.css";
 import "../../styles/Modal.css";
 
 interface DraftLink {
-  sourceType: "account" | "holding";
+  sourceType: "account" | "holding" | "asset" | "liability";
   accountId: string;
+  assetId: string;
+  liabilityId: string;
   ticker: string;
   allocation: string;
 }
@@ -42,6 +50,8 @@ interface DraftLink {
 interface GoalModalProps {
   goal?: Goal | null;
   accounts: Account[];
+  assets: AssetWithLatestValue[];
+  liabilities: LiabilityWithLatestValue[];
   holdingValues: HoldingValueMap;
   onClose: () => void;
   onSaved: () => void;
@@ -57,9 +67,18 @@ function toDrafts(goal?: Goal | null): DraftLink[] {
   return goal.links.map((link) => ({
     sourceType: link.source_type,
     accountId: link.account_id == null ? "" : String(link.account_id),
+    assetId: link.asset_id == null ? "" : String(link.asset_id),
+    liabilityId: link.liability_id == null ? "" : String(link.liability_id),
     ticker: link.ticker ?? "",
     allocation: String(link.allocation_percent),
   }));
+}
+
+function linkSourceType(value: string | number): DraftLink["sourceType"] {
+  if (value === "holding" || value === "asset" || value === "liability") {
+    return value;
+  }
+  return "account";
 }
 
 const fieldClass =
@@ -68,6 +87,8 @@ const fieldClass =
 export default function GoalModal({
   goal = null,
   accounts,
+  assets,
+  liabilities,
   holdingValues,
   onClose,
   onSaved,
@@ -100,10 +121,20 @@ export default function GoalModal({
     value: String(account.id),
     label: account.name,
   }));
+  const assetOptions = assets.map((asset) => ({
+    value: String(asset.id),
+    label: asset.name,
+  }));
+  const liabilityOptions = liabilities.map((liability) => ({
+    value: String(liability.id),
+    label: liability.name,
+  }));
 
   const draftInputs: GoalLinkInput[] = links.map((link) => ({
     sourceType: link.sourceType,
     accountId: link.accountId ? Number(link.accountId) : null,
+    assetId: link.assetId ? Number(link.assetId) : null,
+    liabilityId: link.liabilityId ? Number(link.liabilityId) : null,
     ticker: link.sourceType === "holding" ? link.ticker : null,
     allocationPercent: Number(link.allocation),
   }));
@@ -116,6 +147,8 @@ export default function GoalModal({
     () => [
       { value: "account", label: t("goals.link.account") },
       { value: "holding", label: t("goals.link.holding") },
+      { value: "asset", label: t("goals.link.asset") },
+      { value: "liability", label: t("goals.link.liability") },
     ],
     [t],
   );
@@ -134,6 +167,8 @@ export default function GoalModal({
       {
         sourceType: "account",
         accountId: accounts[0] ? String(accounts[0].id) : "",
+        assetId: "",
+        liabilityId: "",
         ticker: "",
         allocation: "100",
       },
@@ -180,6 +215,40 @@ export default function GoalModal({
         cleaned.push({
           sourceType: "account",
           accountId: Number(link.accountId),
+          assetId: null,
+          liabilityId: null,
+          ticker: null,
+          allocationPercent: allocation,
+        });
+      } else if (
+        link.sourceType === "asset" ||
+        link.sourceType === "liability"
+      ) {
+        const selectedId =
+          link.sourceType === "asset" ? link.assetId : link.liabilityId;
+        if (!selectedId) {
+          showToast(
+            t(
+              link.sourceType === "asset"
+                ? "goals.error.link_asset"
+                : "goals.error.link_liability",
+            ),
+            { type: "warning" },
+          );
+          return null;
+        }
+        const key = `${link.sourceType}:${selectedId}`;
+        if (seen.has(key)) {
+          showToast(t("goals.error.duplicate"), { type: "warning" });
+          return null;
+        }
+        seen.add(key);
+        cleaned.push({
+          sourceType: link.sourceType,
+          accountId: null,
+          assetId: link.sourceType === "asset" ? Number(selectedId) : null,
+          liabilityId:
+            link.sourceType === "liability" ? Number(selectedId) : null,
           ticker: null,
           allocationPercent: allocation,
         });
@@ -198,6 +267,8 @@ export default function GoalModal({
         cleaned.push({
           sourceType: "holding",
           accountId: link.accountId ? Number(link.accountId) : null,
+          assetId: null,
+          liabilityId: null,
           ticker,
           allocationPercent: allocation,
         });
@@ -453,8 +524,7 @@ export default function GoalModal({
                           value={link.sourceType}
                           onChange={(value) => {
                             updateLink(index, {
-                              sourceType:
-                                value === "holding" ? "holding" : "account",
+                              sourceType: linkSourceType(value),
                               ticker: "",
                             });
                           }}
@@ -472,6 +542,45 @@ export default function GoalModal({
                             value={link.accountId}
                             onChange={(value) => {
                               updateLink(index, { accountId: String(value) });
+                            }}
+                          />
+                        ) : link.sourceType === "asset" ||
+                          link.sourceType === "liability" ? (
+                          <CustomSelect
+                            aria-label={t(
+                              link.sourceType === "asset"
+                                ? "goals.link.select_asset"
+                                : "goals.link.select_liability",
+                            )}
+                            options={[
+                              {
+                                value: "",
+                                label: t(
+                                  link.sourceType === "asset"
+                                    ? assets.length === 0
+                                      ? "goals.link.no_assets"
+                                      : "goals.link.select_asset"
+                                    : liabilities.length === 0
+                                      ? "goals.link.no_liabilities"
+                                      : "goals.link.select_liability",
+                                ),
+                              },
+                              ...(link.sourceType === "asset"
+                                ? assetOptions
+                                : liabilityOptions),
+                            ]}
+                            value={
+                              link.sourceType === "asset"
+                                ? link.assetId
+                                : link.liabilityId
+                            }
+                            onChange={(value) => {
+                              updateLink(
+                                index,
+                                link.sourceType === "asset"
+                                  ? { assetId: String(value) }
+                                  : { liabilityId: String(value) },
+                              );
                             }}
                           />
                         ) : (

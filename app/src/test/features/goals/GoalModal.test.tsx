@@ -2,7 +2,12 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import GoalModal from "../../../features/goals/GoalModal";
-import type { Account, Goal } from "../../../api/types";
+import type {
+  Account,
+  AssetWithLatestValue,
+  Goal,
+  LiabilityWithLatestValue,
+} from "../../../api/types";
 import { invoke } from "@tauri-apps/api/core";
 
 vi.mock("../../../components/ui/CustomSelect", () => ({
@@ -93,6 +98,26 @@ const holdingValues = {
   "2": { AAPL: 1800 },
 };
 
+const assets: AssetWithLatestValue[] = [
+  {
+    id: 9,
+    name: "Cabin",
+    category: "property",
+    latest_value: 80000,
+    exchange_rate: 1,
+  },
+];
+
+const liabilities: LiabilityWithLatestValue[] = [
+  {
+    id: 4,
+    name: "Mortgage",
+    category: "loan",
+    latest_value: 20000,
+    exchange_rate: 1,
+  },
+];
+
 const existing: Goal = {
   id: 4,
   name: "House",
@@ -124,6 +149,8 @@ function renderModal(goal?: Goal) {
     <GoalModal
       {...(goal ? { goal } : {})}
       accounts={accounts}
+      assets={assets}
+      liabilities={liabilities}
       holdingValues={holdingValues}
       onClose={onClose}
       onSaved={onSaved}
@@ -183,9 +210,7 @@ describe("GoalModal", () => {
     renderModal();
     await user.type(screen.getByLabelText("Name"), "House");
     await user.type(screen.getByLabelText("Target amount"), "2000");
-    await user.click(
-      screen.getByRole("button", { name: "Add account or investment" }),
-    );
+    await user.click(screen.getByRole("button", { name: "Add source" }));
 
     fireEvent.change(screen.getByLabelText("Allocation percent"), {
       target: { value: "0" },
@@ -212,12 +237,10 @@ describe("GoalModal", () => {
     fireEvent.change(screen.getByLabelText("Select an account"), {
       target: { value: "1" },
     });
-    await user.click(
-      screen.getByRole("button", { name: "Add account or investment" }),
-    );
+    await user.click(screen.getByRole("button", { name: "Add source" }));
     await create();
     expect(mockShowToast).toHaveBeenCalledWith(
-      "That account or investment is already linked.",
+      "That source is already linked.",
       { type: "warning" },
     );
   });
@@ -227,9 +250,7 @@ describe("GoalModal", () => {
     renderModal();
     await user.type(screen.getByLabelText("Name"), "House");
     await user.type(screen.getByLabelText("Target amount"), "2000");
-    await user.click(
-      screen.getByRole("button", { name: "Add account or investment" }),
-    );
+    await user.click(screen.getByRole("button", { name: "Add source" }));
     fireEvent.change(screen.getByLabelText("Funding type"), {
       target: { value: "holding" },
     });
@@ -242,9 +263,7 @@ describe("GoalModal", () => {
     fireEvent.change(screen.getByLabelText("Select an investment"), {
       target: { value: "AAPL" },
     });
-    await user.click(
-      screen.getByRole("button", { name: "Add account or investment" }),
-    );
+    await user.click(screen.getByRole("button", { name: "Add source" }));
     const fundingTypes = screen.getAllByLabelText("Funding type");
     const secondType = fundingTypes[1];
     expect(secondType).toBeDefined();
@@ -257,7 +276,7 @@ describe("GoalModal", () => {
     fireEvent.change(secondTicker, { target: { value: "AAPL" } });
     await create();
     expect(mockShowToast).toHaveBeenCalledWith(
-      "That account or investment is already linked.",
+      "That source is already linked.",
       { type: "warning" },
     );
   });
@@ -278,12 +297,8 @@ describe("GoalModal", () => {
       target: { value: "EUR" },
     });
     await user.click(screen.getByRole("button", { name: "Green" }));
-    await user.click(
-      screen.getByRole("button", { name: "Add account or investment" }),
-    );
-    await user.click(
-      screen.getByRole("button", { name: "Add account or investment" }),
-    );
+    await user.click(screen.getByRole("button", { name: "Add source" }));
+    await user.click(screen.getByRole("button", { name: "Add source" }));
 
     const fundingTypes = screen.getAllByLabelText("Funding type");
     const secondType = fundingTypes[1];
@@ -314,12 +329,16 @@ describe("GoalModal", () => {
             {
               sourceType: "account",
               accountId: 1,
+              assetId: null,
+              liabilityId: null,
               ticker: null,
               allocationPercent: 100,
             },
             {
               sourceType: "holding",
               accountId: 2,
+              assetId: null,
+              liabilityId: null,
               ticker: "AAPL",
               allocationPercent: 100,
             },
@@ -333,12 +352,8 @@ describe("GoalModal", () => {
   it("warns before the overlap is real and can remove a link", async () => {
     const user = userEvent.setup();
     renderModal();
-    await user.click(
-      screen.getByRole("button", { name: "Add account or investment" }),
-    );
-    await user.click(
-      screen.getByRole("button", { name: "Add account or investment" }),
-    );
+    await user.click(screen.getByRole("button", { name: "Add source" }));
+    await user.click(screen.getByRole("button", { name: "Add source" }));
     const fundingTypes = screen.getAllByLabelText("Funding type");
     const secondType = fundingTypes[1];
     expect(secondType).toBeDefined();
@@ -363,7 +378,9 @@ describe("GoalModal", () => {
       ),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByText("No accounts or investments linked yet."),
+      screen.queryByText(
+        "No accounts, investments, assets, or liabilities linked yet.",
+      ),
     ).not.toBeInTheDocument();
   });
 
@@ -390,6 +407,8 @@ describe("GoalModal", () => {
             {
               sourceType: "account",
               accountId: 1,
+              assetId: null,
+              liabilityId: null,
               ticker: null,
               allocationPercent: 100,
             },
@@ -412,5 +431,62 @@ describe("GoalModal", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("saves an asset and a liability as funding sources", async () => {
+    const user = userEvent.setup();
+    renderModal();
+    await user.type(screen.getByLabelText("Name"), "Equity");
+    await user.type(screen.getByLabelText("Target amount"), "60000");
+    await user.click(screen.getByRole("button", { name: "Add source" }));
+    await user.click(screen.getByRole("button", { name: "Add source" }));
+
+    const fundingTypes = screen.getAllByLabelText("Funding type");
+    const assetType = fundingTypes[0];
+    const liabilityType = fundingTypes[1];
+    expect(assetType).toBeDefined();
+    expect(liabilityType).toBeDefined();
+    if (!assetType || !liabilityType) return;
+    fireEvent.change(assetType, { target: { value: "asset" } });
+    fireEvent.change(liabilityType, { target: { value: "liability" } });
+    fireEvent.change(screen.getByLabelText("Select an asset"), {
+      target: { value: "9" },
+    });
+    fireEvent.change(screen.getByLabelText("Select a liability"), {
+      target: { value: "4" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Create goal" }));
+    await waitFor(() => {
+      expect(mockedInvoke).toHaveBeenCalledWith("create_goal", {
+        args: {
+          name: "Equity",
+          targetAmount: 60000,
+          currency: null,
+          targetDate: null,
+          monthlyContribution: null,
+          notes: null,
+          color: "brand",
+          links: [
+            {
+              sourceType: "asset",
+              accountId: null,
+              assetId: 9,
+              liabilityId: null,
+              ticker: null,
+              allocationPercent: 100,
+            },
+            {
+              sourceType: "liability",
+              accountId: null,
+              assetId: null,
+              liabilityId: 4,
+              ticker: null,
+              allocationPercent: 100,
+            },
+          ],
+        },
+      });
+    });
   });
 });

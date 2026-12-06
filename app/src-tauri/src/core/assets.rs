@@ -176,6 +176,8 @@ pub fn delete_asset_db(db_path: &PathBuf, id: i32) -> Result<(), String> {
             params![id],
         )
         .map_err(|e| e.to_string())?;
+        conn.execute("DELETE FROM goal_links WHERE asset_id = ?1", params![id])
+            .map_err(|e| e.to_string())?;
         let rows = conn
             .execute("DELETE FROM assets WHERE id = ?1", params![id])
             .map_err(|e| e.to_string())?;

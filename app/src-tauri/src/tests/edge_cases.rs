@@ -258,6 +258,8 @@ fn test_goal_validation_and_link_types() {
     let holding = |account_id: Option<i32>| GoalLinkInput {
         source_type: "holding".into(),
         account_id,
+        asset_id: None,
+        liability_id: None,
         ticker: Some("AAPL".into()),
         allocation_percent: 50.0,
     };
@@ -266,6 +268,8 @@ fn test_goal_validation_and_link_types() {
     let unknown = GoalLinkInput {
         source_type: "mystery".into(),
         account_id: None,
+        asset_id: None,
+        liability_id: None,
         ticker: None,
         allocation_percent: 50.0,
     };

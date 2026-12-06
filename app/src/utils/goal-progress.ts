@@ -14,9 +14,18 @@ export interface ProgressAccount {
   exchangeRate: number;
 }
 
+export interface ProgressBalance {
+  id: number;
+  name: string;
+  value: number | null;
+  exchangeRate: number;
+}
+
 export interface ProgressLink {
-  sourceType: "account" | "holding";
+  sourceType: "account" | "holding" | "asset" | "liability";
   accountId?: number | null;
+  assetId?: number | null;
+  liabilityId?: number | null;
   ticker?: string | null;
   allocationPercent: number;
 }
@@ -48,6 +57,8 @@ export interface GoalProgressInput {
   monthlyContribution?: number | null;
   links: ProgressLink[];
   accounts: ProgressAccount[];
+  assets?: ProgressBalance[];
+  liabilities?: ProgressBalance[];
   holdingValues: HoldingValueMap;
   now?: Date;
 }
@@ -146,6 +157,25 @@ function findAccount(
   return accounts.find((account) => Number(account.id) === accountId);
 }
 
+function contributeTrackedBalance(
+  link: ProgressLink,
+  items: ProgressBalance[],
+  sign: 1 | -1,
+): { amount: number; missing: boolean } {
+  const id = link.sourceType === "liability" ? link.liabilityId : link.assetId;
+  if (id == null) return { amount: 0, missing: true };
+  const item = items.find((candidate) => candidate.id === id);
+  if (!item || item.value == null) return { amount: 0, missing: true };
+  return {
+    amount:
+      sign *
+      item.value *
+      (item.exchangeRate || 1) *
+      (link.allocationPercent / 100),
+    missing: false,
+  };
+}
+
 function contributeHolding(
   link: ProgressLink,
   accounts: ProgressAccount[],
@@ -204,12 +234,22 @@ export function computeGoalProgress(input: GoalProgressInput): GoalProgress {
       ? input.monthlyContribution * rate
       : null;
 
+  const assets = input.assets ?? [];
+  const liabilities = input.liabilities ?? [];
   const contributions: LinkContribution[] = input.links.map((link) => {
     const overlapsAccount = holdingOverlapsAccountLink(
       link,
       input.links,
       input.holdingValues,
     );
+    if (link.sourceType === "asset" || link.sourceType === "liability") {
+      const tracked = contributeTrackedBalance(
+        link,
+        link.sourceType === "liability" ? liabilities : assets,
+        link.sourceType === "liability" ? -1 : 1,
+      );
+      return { link, ...tracked, overlapsAccount };
+    }
     if (link.sourceType === "account") {
       if (link.accountId == null) {
         return { link, amount: 0, missing: true, overlapsAccount };
@@ -292,6 +332,8 @@ export function progressLinkFromInput(link: GoalLinkInput): ProgressLink {
   return {
     sourceType: link.sourceType,
     accountId: link.accountId ?? null,
+    assetId: link.assetId ?? null,
+    liabilityId: link.liabilityId ?? null,
     ticker: link.ticker ?? null,
     allocationPercent: link.allocationPercent,
   };

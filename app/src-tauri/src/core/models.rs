@@ -305,6 +305,10 @@ pub struct GoalLink {
     pub goal_id: i32,
     pub source_type: String,
     pub account_id: Option<i32>,
+    #[serde(default)]
+    pub asset_id: Option<i32>,
+    #[serde(default)]
+    pub liability_id: Option<i32>,
     pub ticker: Option<String>,
     pub allocation_percent: f64,
 }
