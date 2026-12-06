@@ -1,6 +1,7 @@
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import LiabilityTracker from "../../../features/liabilities/LiabilityTracker";
+import { EXPANDED_LIABILITY_IDS_KEY } from "../../../utils/expanded-ids";
 import { invoke } from "@tauri-apps/api/core";
 
 vi.mock("../../../utils/format", () => ({
@@ -96,6 +97,7 @@ const MOCK_LIABILITIES = [
 describe("LiabilityTracker", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    sessionStorage.clear();
     mockShowToast.mockReset();
     mockedInvoke.mockImplementation((cmd: string) => {
       if (cmd === "get_liabilities") return Promise.resolve(MOCK_LIABILITIES);
@@ -189,18 +191,32 @@ describe("LiabilityTracker", () => {
     render(<LiabilityTracker />);
     await waitFor(() => {
       expect(screen.getByText("Mortgage")).toBeInTheDocument();
-      expect(screen.getAllByText("Balance History").length).toBeGreaterThan(0);
-      expect(
-        screen.getAllByTitle("Hide balance history").length,
-      ).toBeGreaterThan(0);
+      expect(screen.getAllByTitle("Show balance history")).toHaveLength(2);
     });
+    expect(screen.queryByText("Balance History")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getAllByTitle("Hide balance history")[0]!);
+    fireEvent.click(screen.getAllByTitle("Show balance history")[0]!);
 
     await waitFor(() => {
-      expect(
-        screen.getAllByTitle("Show balance history").length,
-      ).toBeGreaterThan(0);
+      expect(screen.getByText("Balance History")).toBeInTheDocument();
+      expect(screen.getByTitle("Hide balance history")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTitle("Hide balance history"));
+
+    await waitFor(() => {
+      expect(screen.getAllByTitle("Show balance history")).toHaveLength(2);
+      expect(sessionStorage.getItem(EXPANDED_LIABILITY_IDS_KEY)).toBe("[]");
+    });
+  });
+
+  it("restores open rows for the session", async () => {
+    sessionStorage.setItem(EXPANDED_LIABILITY_IDS_KEY, JSON.stringify([2]));
+    render(<LiabilityTracker />);
+    await waitFor(() => {
+      expect(screen.getByText("Balance History")).toBeInTheDocument();
+      expect(screen.getByTitle("Hide balance history")).toBeInTheDocument();
+      expect(screen.getAllByTitle("Show balance history")).toHaveLength(1);
     });
   });
 
@@ -237,7 +253,8 @@ describe("LiabilityTracker", () => {
       expect(screen.getByText("Mortgage")).toBeInTheDocument();
     });
 
-    const addValuationButtons = screen.getAllByText("Add Balance");
+    fireEvent.click(screen.getAllByTitle("Show balance history")[0]!);
+    const addValuationButtons = await screen.findAllByText("Add Balance");
     fireEvent.click(addValuationButtons[0]!);
 
     await waitFor(() => {

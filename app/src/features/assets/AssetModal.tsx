@@ -18,7 +18,7 @@ import "../../styles/Modal.css";
 interface AssetModalProps {
   asset?: AssetWithLatestValue | null;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (id: number) => void;
 }
 
 export default function AssetModal({
@@ -44,6 +44,7 @@ export default function AssetModal({
     }
 
     try {
+      let savedId: number;
       if (asset) {
         await rust.update_asset({
           id: asset.id,
@@ -52,17 +53,19 @@ export default function AssetModal({
           ...(currency ? { currency } : {}),
           ...(notes.trim() ? { notes: notes.trim() } : {}),
         });
+        savedId = asset.id;
         showToast(t("assets.updated"), { type: "success" });
       } else {
-        await rust.create_asset({
+        const created = await rust.create_asset({
           name: nameTrimmed,
           category,
           ...(currency ? { currency } : {}),
           ...(notes.trim() ? { notes: notes.trim() } : {}),
         });
+        savedId = created.id;
         showToast(t("assets.created"), { type: "success" });
       }
-      onSaved();
+      onSaved(savedId);
     } catch (err) {
       handleAsyncError({
         context: "Failed to save asset",
