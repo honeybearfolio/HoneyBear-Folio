@@ -435,5 +435,5 @@ fn test_create_transaction_allows_empty_payee() {
     let stored = crate::get_transactions_db(&db_path, account.id).unwrap();
     assert_eq!(stored.len(), 1);
     assert_eq!(stored[0].payee, "");
-    assert!(crate::get_payees_db(&db_path).unwrap().is_empty());
+    assert_eq!(crate::get_payees_db(&db_path).unwrap(), Vec::<String>::new());
 }
