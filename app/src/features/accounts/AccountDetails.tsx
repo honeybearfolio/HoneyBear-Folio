@@ -683,8 +683,6 @@ export default function AccountDetails({
         setSelectedCurrency(appCurrency);
       }
 
-      setIsAdding(false);
-
       void fetchTransactions();
       void fetchSuggestions();
       onUpdate();

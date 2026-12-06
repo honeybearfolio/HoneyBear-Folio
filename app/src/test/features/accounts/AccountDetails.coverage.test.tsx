@@ -400,6 +400,49 @@ describe("AccountDetails coverage", () => {
         },
       });
     });
+
+    expect(
+      screen.getByRole("button", { name: /save transaction/i }),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps the add form open after creating a cash transaction", async () => {
+    const user = userEvent.setup();
+    render(<AccountDetails account={account} onUpdate={onUpdate} />);
+
+    await screen.findByText("Grocery Store");
+    await user.click(screen.getByRole("button", { name: /add transaction/i }));
+
+    fireEvent.change(screen.getByTestId("payee-field"), {
+      target: { value: "Cafe" },
+    });
+    fireEvent.change(screen.getByTestId("amount-field"), {
+      target: { value: "12" },
+    });
+
+    fireEvent.submit(
+      screen
+        .getByRole("button", { name: /save transaction/i })
+        .closest("form")!,
+    );
+
+    await waitFor(() => {
+      const createCall = mockInvoke.mock.calls.find(
+        ([cmd]) => cmd === "create_transaction",
+      );
+      expect(createCall?.[1]).toMatchObject({
+        args: {
+          payee: "Cafe",
+          amount: 12,
+        },
+      });
+    });
+
+    expect(
+      screen.getByRole("button", { name: /save transaction/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("payee-field")).toHaveValue("");
+    expect(screen.getByTestId("amount-field")).toHaveValue("");
   });
 
   it("saves investment transaction edits via update_investment_transaction", async () => {
