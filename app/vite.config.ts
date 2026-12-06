@@ -42,15 +42,13 @@ export default defineConfig({
     port: 1420,
     strictPort: true,
     host: host || false,
-    ...(host
+    ws: host
       ? {
-          hmr: {
-            protocol: "ws",
-            host,
-            port: 1421,
-          },
+          protocol: "ws",
+          host,
+          port: 1421,
         }
-      : {}),
+      : undefined,
     watch: {
       // 3. tell Vite to ignore watching `src-tauri`
       ignored: ["**/src-tauri/**"],
@@ -59,32 +57,41 @@ export default defineConfig({
   build: {
     rolldownOptions: {
       output: {
-        manualChunks: (id: string) => {
-          if (
-            id.includes("node_modules/react") ||
-            id.includes("node_modules/react-dom")
-          ) {
-            return "react-vendor";
-          }
-          if (
-            id.includes("node_modules/chart.js") ||
-            id.includes("node_modules/react-chartjs-2")
-          ) {
-            return "chart-vendor";
-          }
-          if (id.includes("node_modules/papaparse")) {
-            return "file-vendor";
-          }
-          if (id.includes("node_modules/@tauri-apps")) {
-            return "tauri-vendor";
-          }
-          if (
-            id.includes("node_modules/lucide-react") ||
-            id.includes("node_modules/react-datepicker") ||
-            id.includes("node_modules/react-markdown")
-          ) {
-            return "ui-vendor";
-          }
+        codeSplitting: {
+          groups: [
+            {
+              // Only the matched module itself, same as the old manualChunks callback.
+              includeDependenciesRecursively: false,
+              name(id) {
+                if (
+                  id.includes("node_modules/react") ||
+                  id.includes("node_modules/react-dom")
+                ) {
+                  return "react-vendor";
+                }
+                if (
+                  id.includes("node_modules/chart.js") ||
+                  id.includes("node_modules/react-chartjs-2")
+                ) {
+                  return "chart-vendor";
+                }
+                if (id.includes("node_modules/papaparse")) {
+                  return "file-vendor";
+                }
+                if (id.includes("node_modules/@tauri-apps")) {
+                  return "tauri-vendor";
+                }
+                if (
+                  id.includes("node_modules/lucide-react") ||
+                  id.includes("node_modules/react-datepicker") ||
+                  id.includes("node_modules/react-markdown")
+                ) {
+                  return "ui-vendor";
+                }
+                return null;
+              },
+            },
+          ],
         },
       },
     },
