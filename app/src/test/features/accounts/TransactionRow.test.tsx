@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import TransactionRow from "../../../features/accounts/TransactionRow";
 
@@ -199,5 +199,31 @@ describe("TransactionRow", () => {
     await user.click(cancelBtn);
 
     expect(props.setEditingId).toHaveBeenCalledWith(null);
+  });
+
+  it("saves the edit when Enter is pressed in a field", async () => {
+    const { props } = renderRow({
+      editingId: "tx1",
+      editForm: { payee: "Grocery Store" },
+    });
+
+    fireEvent.keyDown(screen.getByTestId("edit-payee"), { key: "Enter" });
+
+    expect(props.saveEdit).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(props.saveEdit).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("does not save when Enter is pressed on the cancel button", () => {
+    const { props } = renderRow({
+      editingId: "tx1",
+      editForm: { payee: "Grocery Store" },
+    });
+
+    const buttons = screen.getAllByRole("button");
+    fireEvent.keyDown(buttons[buttons.length - 1]!, { key: "Enter" });
+
+    expect(props.saveEdit).not.toHaveBeenCalled();
   });
 });

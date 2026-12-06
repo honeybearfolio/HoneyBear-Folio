@@ -15,5 +15,9 @@ export {
   PricePerShareField,
   FeeField,
 } from "./InvestmentFields";
-export { isTransferPayee, resolveInlineBuySell } from "./utils";
+export {
+  isTransferPayee,
+  resolveInlineBuySell,
+  shouldSaveEditOnEnter,
+} from "./utils";
 export type { FieldVariant } from "./styles";

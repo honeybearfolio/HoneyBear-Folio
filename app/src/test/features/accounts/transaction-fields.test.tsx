@@ -397,6 +397,29 @@ describe("transaction-fields", () => {
       expect(onSelect).toHaveBeenCalledWith(tickerSuggestions[0]);
       expect(onShowChange).toHaveBeenCalledWith(false);
     });
+
+    it("selects a suggestion with the arrow keys and Enter", () => {
+      const onSelect = vi.fn();
+      const onShowChange = vi.fn();
+      render(
+        <TickerField
+          value="AA"
+          onChange={vi.fn()}
+          suggestions={tickerSuggestions}
+          showSuggestions={true}
+          onShowSuggestionsChange={onShowChange}
+          onSuggestionSelect={onSelect}
+        />,
+      );
+
+      fireEvent.keyDown(screen.getByPlaceholderText("AAPL"), {
+        key: "ArrowDown",
+      });
+      fireEvent.keyDown(screen.getByPlaceholderText("AAPL"), { key: "Enter" });
+
+      expect(onSelect).toHaveBeenCalledWith(tickerSuggestions[0]);
+      expect(onShowChange).toHaveBeenCalledWith(false);
+    });
   });
 
   describe("CurrencyField", () => {

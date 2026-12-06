@@ -123,6 +123,92 @@ describe("AutocompleteInput", () => {
     spy.mockRestore();
   });
 
+  it("selects a suggestion with the arrow keys and Enter", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <AutocompleteInput
+        value=""
+        onChange={onChange}
+        suggestions={suggestions}
+        placeholder="Payee"
+      />,
+    );
+
+    const input = screen.getByPlaceholderText("Payee");
+    await user.click(input);
+    await user.keyboard("{ArrowDown}{Enter}");
+
+    expect(onChange).toHaveBeenCalledWith("Grocery Store");
+    expect(screen.queryByRole("list")).not.toBeInTheDocument();
+  });
+
+  it("keeps the typed value when Enter is pressed before a suggestion is highlighted", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const onSubmit = vi.fn((event: { preventDefault: () => void }) => {
+      event.preventDefault();
+    });
+    render(
+      <form onSubmit={onSubmit}>
+        <AutocompleteInput
+          value=""
+          onChange={onChange}
+          suggestions={suggestions}
+          placeholder="Payee"
+        />
+        <button type="submit">Save</button>
+      </form>,
+    );
+
+    const input = screen.getByPlaceholderText("Payee");
+    await user.click(input);
+    await user.keyboard("{Enter}");
+
+    expect(onChange).not.toHaveBeenCalled();
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.queryByRole("list")).not.toBeInTheDocument();
+  });
+
+  it("selects the highlighted suggestion on Tab", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <>
+        <AutocompleteInput
+          value=""
+          onChange={onChange}
+          suggestions={suggestions}
+          placeholder="Payee"
+        />
+        <input aria-label="Next field" />
+      </>,
+    );
+
+    await user.click(screen.getByPlaceholderText("Payee"));
+    await user.keyboard("{ArrowDown}{Tab}");
+
+    expect(onChange).toHaveBeenCalledWith("Grocery Store");
+    expect(screen.getByLabelText("Next field")).toHaveFocus();
+  });
+
+  it("closes the suggestion list on Escape", async () => {
+    const user = userEvent.setup();
+    render(
+      <AutocompleteInput
+        value=""
+        onChange={vi.fn()}
+        suggestions={suggestions}
+        placeholder="Payee"
+      />,
+    );
+
+    await user.click(screen.getByPlaceholderText("Payee"));
+    expect(screen.getByRole("list")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("list")).not.toBeInTheDocument();
+  });
+
   it("respects disabled attribute on input", () => {
     render(
       <AutocompleteInput

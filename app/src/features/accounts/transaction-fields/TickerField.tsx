@@ -1,8 +1,9 @@
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useFixedMenuPosition } from "../../../components/ui/fixedMenuPosition";
 import type { TickerSuggestion } from "../account-details-types";
+import { applySuggestionKey } from "../suggestion-keys";
 import {
   getInputClassName,
   getLabelClassName,
@@ -38,6 +39,16 @@ export default function TickerField({
   const inputClass =
     `${className ?? getInputClassName(variant)} uppercase`.trim();
   const dropdownVisible = showSuggestions && suggestions.length > 0;
+  const suggestionKey = suggestions
+    .map((suggestion) => suggestion.symbol)
+    .join("\n");
+  const suggestionScope = `${String(dropdownVisible)}\n${suggestionKey}`;
+  const [highlighted, setHighlighted] = useState(-1);
+  const [highlightScope, setHighlightScope] = useState(suggestionScope);
+  if (highlightScope !== suggestionScope) {
+    setHighlightScope(suggestionScope);
+    setHighlighted(-1);
+  }
   const menuStyle = useFixedMenuPosition(
     dropdownVisible,
     anchorRef,
@@ -45,6 +56,33 @@ export default function TickerField({
     suggestions.length,
     variant === "inline" ? 256 : 0,
   );
+
+  useEffect(() => {
+    if (!dropdownVisible || highlighted < 0) return;
+    menuRef.current
+      ?.querySelector("[data-highlighted='true']")
+      ?.scrollIntoView({ block: "nearest" });
+  }, [highlighted, dropdownVisible]);
+
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (!dropdownVisible) return;
+    const action = applySuggestionKey({
+      key: event.key,
+      highlighted,
+      count: suggestions.length,
+    });
+    if (!action) return;
+    if (action.preventDefault) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    setHighlighted(action.highlighted);
+    if (action.selectIndex != null) {
+      const suggestion = suggestions[action.selectIndex];
+      if (suggestion) onSuggestionSelect(suggestion);
+    }
+    if (action.close) onShowSuggestionsChange(false);
+  };
 
   const handleInputChange = (nextValue: string) => {
     const normalized = nextValue.toUpperCase();
@@ -63,6 +101,9 @@ export default function TickerField({
         onChange={(event) => {
           handleInputChange(event.target.value);
         }}
+        onKeyDown={handleKeyDown}
+        aria-expanded={dropdownVisible}
+        aria-autocomplete="list"
         onBlur={() => {
           if (variant === "form") {
             setTimeout(() => {
@@ -90,6 +131,10 @@ export default function TickerField({
                 key={suggestion.symbol || String(index)}
                 suggestion={suggestion}
                 variant={variant}
+                highlighted={index === highlighted}
+                onHighlight={() => {
+                  setHighlighted(index);
+                }}
                 onSelect={() => {
                   onSuggestionSelect(suggestion);
                   onShowSuggestionsChange(false);
@@ -119,10 +164,14 @@ export default function TickerField({
 function SuggestionItem({
   suggestion,
   variant,
+  highlighted,
+  onHighlight,
   onSelect,
 }: {
   suggestion: TickerSuggestion;
   variant: FieldVariant;
+  highlighted: boolean;
+  onHighlight: () => void;
   onSelect: () => void;
 }) {
   const content = (
@@ -156,11 +205,18 @@ function SuggestionItem({
     </>
   );
 
+  const highlightedClass = highlighted
+    ? "bg-slate-50 dark:bg-slate-700"
+    : "hover:bg-slate-50 dark:hover:bg-slate-700";
+
   if (variant === "inline") {
     return (
       <button
         type="button"
-        className="w-full px-4 py-3 text-left hover:bg-slate-50 dark:hover:bg-slate-700/50 flex flex-col gap-0.5 transition-colors border-b border-slate-100 dark:border-slate-700 last:border-0"
+        tabIndex={-1}
+        data-highlighted={highlighted}
+        className={`w-full px-4 py-3 text-left flex flex-col gap-0.5 transition-colors border-b border-slate-100 dark:border-slate-700 last:border-0 ${highlightedClass}`}
+        onMouseEnter={onHighlight}
         onClick={onSelect}
       >
         {content}
@@ -170,7 +226,9 @@ function SuggestionItem({
 
   return (
     <div
-      className="px-4 py-2 hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer text-sm"
+      data-highlighted={highlighted}
+      className={`px-4 py-2 cursor-pointer text-sm ${highlightedClass}`}
+      onMouseEnter={onHighlight}
       onClick={onSelect}
     >
       {content}

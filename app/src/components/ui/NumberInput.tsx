@@ -91,10 +91,16 @@ export default function NumberInput({
         commitValue();
       }}
       onKeyDown={(e) => {
-        if (e.key === "Enter") {
-          commitValue();
-          ref.current?.blur();
+        if (e.key !== "Enter") return;
+        commitValue();
+        const form = ref.current?.form;
+        if (form) {
+          e.preventDefault();
+          window.setTimeout(() => {
+            form.requestSubmit();
+          }, 0);
         }
+        ref.current?.blur();
       }}
     />
   );

@@ -76,4 +76,29 @@ describe("NumberInput Component", () => {
 
     expect(handleChange).toHaveBeenCalledWith(99);
   });
+
+  it("commits the number and then submits the parent form on Enter", () => {
+    vi.useFakeTimers();
+    const handleChange = vi.fn();
+    const onSubmit = vi.fn((event: { preventDefault: () => void }) => {
+      event.preventDefault();
+    });
+    render(
+      <form onSubmit={onSubmit}>
+        <NumberInput value={10} onChange={handleChange} placeholder="test" />
+        <button type="submit">Save</button>
+      </form>,
+    );
+
+    const input = screen.getByPlaceholderText("test");
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: "99" } });
+    fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
+
+    expect(handleChange).toHaveBeenCalledWith(99);
+    expect(onSubmit).not.toHaveBeenCalled();
+    vi.runAllTimers();
+    expect(onSubmit).toHaveBeenCalled();
+    vi.useRealTimers();
+  });
 });

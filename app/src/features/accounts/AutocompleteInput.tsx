@@ -1,9 +1,10 @@
-import { useState, useMemo, useRef } from "react";
+import { useEffect, useState, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 import { ArrowRightLeft } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useFixedMenuPosition } from "../../components/ui/fixedMenuPosition";
 import type { AutocompleteInputProps } from "./account-details-types";
+import { applySuggestionKey } from "./suggestion-keys";
 
 export default function AutocompleteInput({
   value,
@@ -29,12 +30,49 @@ export default function AutocompleteInput({
   }, [value, suggestions]);
 
   const menuOpen = isOpen && filtered.length > 0;
+  const suggestionKey = filtered
+    .map((suggestion) => suggestion.value)
+    .join("\n");
+  const suggestionScope = `${String(menuOpen)}\n${suggestionKey}`;
+  const [highlighted, setHighlighted] = useState(-1);
+  const [highlightScope, setHighlightScope] = useState(suggestionScope);
+  if (highlightScope !== suggestionScope) {
+    setHighlightScope(suggestionScope);
+    setHighlighted(-1);
+  }
   const menuStyle = useFixedMenuPosition(
     menuOpen,
     anchorRef,
     menuRef,
     filtered.length,
   );
+
+  useEffect(() => {
+    if (!menuOpen || highlighted < 0) return;
+    menuRef.current
+      ?.querySelector("[data-highlighted='true']")
+      ?.scrollIntoView({ block: "nearest" });
+  }, [highlighted, menuOpen]);
+
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (!menuOpen) return;
+    const action = applySuggestionKey({
+      key: event.key,
+      highlighted,
+      count: filtered.length,
+    });
+    if (!action) return;
+    if (action.preventDefault) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    setHighlighted(action.highlighted);
+    if (action.selectIndex != null) {
+      const suggestion = filtered[action.selectIndex];
+      if (suggestion) onChange(suggestion.value);
+    }
+    if (action.close) setIsOpen(false);
+  };
 
   return (
     <div ref={anchorRef} className="relative w-full">
@@ -49,6 +87,9 @@ export default function AutocompleteInput({
         onFocus={() => {
           setIsOpen(true);
         }}
+        onKeyDown={handleKeyDown}
+        aria-expanded={menuOpen}
+        aria-autocomplete="list"
         onBlur={() =>
           setTimeout(() => {
             setIsOpen(false);
@@ -68,7 +109,15 @@ export default function AutocompleteInput({
             {filtered.map((s, i) => (
               <li
                 key={i}
-                className="px-3 py-2 hover:bg-brand-50 dark:hover:bg-slate-700 cursor-pointer flex justify-between items-center text-sm text-slate-700 dark:text-slate-200"
+                data-highlighted={i === highlighted}
+                className={`px-3 py-2 cursor-pointer flex justify-between items-center text-sm text-slate-700 dark:text-slate-200 ${
+                  i === highlighted
+                    ? "bg-brand-50 dark:bg-slate-700"
+                    : "hover:bg-brand-50 dark:hover:bg-slate-700"
+                }`}
+                onMouseEnter={() => {
+                  setHighlighted(i);
+                }}
                 onMouseDown={(e) => {
                   e.preventDefault();
                   onChange(s.value);

@@ -28,6 +28,8 @@ interface CustomSelectProps {
   icon?: React.ComponentType<{ size?: number; className?: string }>;
   "data-testid"?: string;
   "aria-label"?: string;
+  /** When the menu is closed, Enter submits the surrounding form instead of opening the menu. */
+  submitFormOnEnter?: boolean;
 }
 
 export default function CustomSelect({
@@ -40,6 +42,7 @@ export default function CustomSelect({
   className = "",
   "data-testid": dataTestId,
   "aria-label": ariaLabel,
+  submitFormOnEnter = false,
 }: CustomSelectProps) {
   const { t } = useTranslation();
   const optionLabelText = (label: React.ReactNode, value: string | number) => {
@@ -253,7 +256,12 @@ export default function CustomSelect({
         onChange(opt.value);
         closeMenu(true);
       } else if (!open) {
-        openMenu();
+        const form = containerRef.current?.closest("form");
+        if (submitFormOnEnter && form) {
+          form.requestSubmit();
+        } else {
+          openMenu();
+        }
       }
     } else if (e.key === "Escape") {
       if (open) {
