@@ -1,22 +1,16 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import {
+  lazy,
+  Suspense,
+  useState,
+  useEffect,
+  useCallback,
+  useRef,
+} from "react";
 
 import { dropLedgerRead, rust } from "./api/tauri-client";
 import Sidebar from "./components/layout/Sidebar";
 import { computeNetWorth } from "./utils/networth";
 import { sameId } from "./utils/ids";
-import AccountDetails from "./features/accounts/AccountDetails";
-import Dashboard from "./features/dashboard/Dashboard";
-import InvestmentDashboard from "./features/investments/InvestmentDashboard";
-import FireCalculator from "./features/fire/FireCalculator";
-import RulesList from "./features/rules/RulesList";
-import ScheduledList from "./features/scheduled/ScheduledList";
-import ChatView from "./features/chat/ChatView";
-import SettingsView from "./features/settings/SettingsView";
-import SessionPicker from "./features/session/SessionPicker";
-import AssetTracker from "./features/assets/AssetTracker";
-import LiabilityTracker from "./features/liabilities/LiabilityTracker";
-import GoalsView from "./features/goals/GoalsView";
-import BudgetView from "./features/budget/BudgetView";
 import { Wallet, PanelLeftOpen } from "lucide-react";
 import "./styles/App.css";
 import { ToastContainer } from "./components/ui/Toast";
@@ -49,6 +43,30 @@ import {
 import { fetchMarketValuesForAccounts } from "./utils/market-values";
 import type { Account } from "./api/types";
 import type { AccountDetailsAccount } from "./features/accounts/account-details-types";
+
+const AccountDetails = lazy(() => import("./features/accounts/AccountDetails"));
+const Dashboard = lazy(() => import("./features/dashboard/Dashboard"));
+const InvestmentDashboard = lazy(
+  () => import("./features/investments/InvestmentDashboard"),
+);
+const FireCalculator = lazy(() => import("./features/fire/FireCalculator"));
+const RulesList = lazy(() => import("./features/rules/RulesList"));
+const ScheduledList = lazy(() => import("./features/scheduled/ScheduledList"));
+const ChatView = lazy(() => import("./features/chat/ChatView"));
+const SettingsView = lazy(() => import("./features/settings/SettingsView"));
+const SessionPicker = lazy(() => import("./features/session/SessionPicker"));
+const AssetTracker = lazy(() => import("./features/assets/AssetTracker"));
+const LiabilityTracker = lazy(
+  () => import("./features/liabilities/LiabilityTracker"),
+);
+const GoalsView = lazy(() => import("./features/goals/GoalsView"));
+const BudgetView = lazy(() => import("./features/budget/BudgetView"));
+
+function ViewFallback() {
+  return (
+    <div className="h-full min-h-[40vh] animate-pulse rounded-2xl bg-slate-200/70 dark:bg-slate-800" />
+  );
+}
 
 function App() {
   const { t } = useTranslation();
@@ -152,7 +170,9 @@ function App() {
       <>
         <NumberFormatEffects />
         <ThemeEffects />
-        <SessionPicker onSessionReady={handleSessionReady} />
+        <Suspense fallback={<ViewFallback />}>
+          <SessionPicker onSessionReady={handleSessionReady} />
+        </Suspense>
       </>
     );
   }
@@ -551,7 +571,7 @@ function MainApp({ activeSession, onSwitchSession }: MainAppProps) {
               <PanelLeftOpen size={20} />
             </button>
           </div>
-          <div>
+          <Suspense fallback={<ViewFallback />}>
             {selectedAccountId === "settings" ? (
               <SettingsView
                 activeSection={settingsSection}
@@ -602,7 +622,7 @@ function MainApp({ activeSession, onSwitchSession }: MainAppProps) {
                 </p>
               </div>
             )}
-          </div>
+          </Suspense>
         </main>
       </div>
 

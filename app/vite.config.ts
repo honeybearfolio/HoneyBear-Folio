@@ -62,36 +62,34 @@ export default defineConfig({
         codeSplitting: {
           groups: [
             {
-              // Only the matched module itself, same as the old manualChunks callback.
-              includeDependenciesRecursively: false,
-              name(id) {
-                if (
-                  id.includes("node_modules/react") ||
-                  id.includes("node_modules/react-dom")
-                ) {
-                  return "react-vendor";
-                }
-                if (
-                  id.includes("node_modules/chart.js") ||
-                  id.includes("node_modules/react-chartjs-2")
-                ) {
-                  return "chart-vendor";
-                }
-                if (id.includes("node_modules/papaparse")) {
-                  return "file-vendor";
-                }
-                if (id.includes("node_modules/@tauri-apps")) {
-                  return "tauri-vendor";
-                }
-                if (
-                  id.includes("node_modules/lucide-react") ||
-                  id.includes("node_modules/react-datepicker") ||
-                  id.includes("node_modules/react-markdown")
-                ) {
-                  return "ui-vendor";
-                }
-                return null;
-              },
+              name: "react-vendor",
+              test: /node_modules\/(react|react-dom|scheduler)\//,
+              priority: 30,
+            },
+            {
+              name: "chart-vendor",
+              test: /node_modules\/(chart\.js|chartjs-chart-sankey|react-chartjs-2|@kurkle\/color)\//,
+              priority: 25,
+            },
+            {
+              name: "ui-vendor",
+              test: /node_modules\/(lucide-react|react-datepicker|date-fns|@floating-ui)\//,
+              priority: 20,
+            },
+            {
+              name: "markdown-vendor",
+              test: /node_modules\/(react-markdown|remark-|rehype-|micromark|mdast-|hast-|unist-|vfile|unified|property-information|decode-named-character-reference|markdown-table|style-to-|inline-style-parser)\//,
+              priority: 20,
+            },
+            {
+              name: "i18n-vendor",
+              test: /node_modules\/(i18next|react-i18next)\//,
+              priority: 20,
+            },
+            {
+              name: "vendor",
+              test: /node_modules\//,
+              priority: 10,
             },
           ],
         },
