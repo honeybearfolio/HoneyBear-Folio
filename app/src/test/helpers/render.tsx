@@ -33,16 +33,6 @@ import { vi } from "vitest";
 import { APP_DEFAULTS } from "../../constants/app";
 import { useNumberFormatStore } from "../../stores/number-format";
 
-export type { FormatNumberFn, FormatUtilsMockOptions } from "./format-mocks";
-export {
-  createFormatUtilsMock,
-  currencyFixedFormatNumber,
-  currencyFormatNumber,
-  defaultFormatNumber,
-  extendFormatUtilsMock,
-  prefixedFormatNumber,
-} from "./format-mocks";
-
 /** Partial number-format store state applied by {@link mockNumberFormat}. */
 export type NumberFormatMockState = {
   locale?: string;

@@ -8,13 +8,7 @@ import type {
   Transaction,
 } from "../../api/types";
 
-export type {
-  PendingOccurrence,
-  RuleAction,
-  RuleCondition,
-  TickerSuggestion,
-  Transaction,
-};
+export type { PendingOccurrence, TickerSuggestion, Transaction };
 
 /** Real accounts plus the synthetic "all transactions" view. */
 export type AccountDetailsAccount =
@@ -103,14 +97,3 @@ export type SortableTransactionKey = keyof Pick<
   | "ticker"
   | "account_name"
 >;
-
-export type FormFieldKey =
-  | "payee"
-  | "category"
-  | "notes"
-  | "amount"
-  | "date"
-  | "ticker"
-  | "shares"
-  | "price"
-  | "fee";

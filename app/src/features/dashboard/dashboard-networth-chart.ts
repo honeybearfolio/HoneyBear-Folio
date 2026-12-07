@@ -10,7 +10,7 @@ import type { DashboardChartSeries } from "./dashboard-series";
 import { computeNetWorthDateRange } from "./dashboard-time-range";
 import type { Transaction } from "./dashboard-types";
 
-export interface NetWorthChartDataset {
+interface NetWorthChartDataset {
   label: string;
   data: number[];
   originalData?: number[];

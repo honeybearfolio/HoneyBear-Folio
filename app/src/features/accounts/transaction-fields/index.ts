@@ -2,7 +2,6 @@ export { default as TransactionDateField } from "./TransactionDateField";
 export { default as PayeeField } from "./PayeeField";
 export { default as CategoryField } from "./CategoryField";
 export { default as NotesField } from "./NotesField";
-export { default as CurrencyField } from "./CurrencyField";
 export {
   default as AmountField,
   TransactionAmountFields,
@@ -15,9 +14,4 @@ export {
   PricePerShareField,
   FeeField,
 } from "./InvestmentFields";
-export {
-  isTransferPayee,
-  resolveInlineBuySell,
-  shouldSaveEditOnEnter,
-} from "./utils";
-export type { FieldVariant } from "./styles";
+export { resolveInlineBuySell, shouldSaveEditOnEnter } from "./utils";

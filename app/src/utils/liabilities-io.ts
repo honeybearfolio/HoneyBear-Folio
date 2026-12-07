@@ -39,7 +39,7 @@ export const LIABILITY_CATEGORY_LABELS: Record<LiabilityCategory, string> = {
   other: "Other",
 };
 
-export const LEGACY_LIABILITY_CATEGORY_LABELS: Record<
+const LEGACY_LIABILITY_CATEGORY_LABELS: Record<
   string,
   LiabilityCategory
 > = {
@@ -65,7 +65,7 @@ export const LEGACY_LIABILITY_CATEGORY_LABELS: Record<
   otro: "other",
 };
 
-export const LIABILITY_FIELD_ALIASES = {
+const LIABILITY_FIELD_ALIASES = {
   name: ["name", "nombre"],
   category: ["category", "categoría", "categoria"],
   currency: ["currency", "moneda"],
@@ -74,7 +74,7 @@ export const LIABILITY_FIELD_ALIASES = {
   date: ["date", "fecha", "latest_date"],
 } as const;
 
-export interface ExportLiabilityValuation {
+interface ExportLiabilityValuation {
   date: string;
   value: number;
 }

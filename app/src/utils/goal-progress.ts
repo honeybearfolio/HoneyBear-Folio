@@ -30,7 +30,7 @@ export interface ProgressLink {
   allocationPercent: number;
 }
 
-export interface LinkContribution {
+interface LinkContribution {
   link: ProgressLink;
   amount: number;
   missing: boolean;

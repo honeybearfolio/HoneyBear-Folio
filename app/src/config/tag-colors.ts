@@ -119,5 +119,3 @@ export function getColorDot(colorKey: string): string {
   const color = TAG_COLORS[colorKey] ?? fallback;
   return color.dot;
 }
-
-export default TAG_COLORS;

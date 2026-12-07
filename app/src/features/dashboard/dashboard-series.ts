@@ -1,17 +1,17 @@
-export interface DashboardAccountSeries {
+interface DashboardAccountSeries {
   accountId: number;
   currency: string;
   native: number[];
   converted: number[];
 }
 
-export interface DashboardIncomeExpenseBucket {
+interface DashboardIncomeExpenseBucket {
   key: string;
   income: number;
   expenses: number;
 }
 
-export interface DashboardCategoryTotal {
+interface DashboardCategoryTotal {
   category: string;
   amount: number;
 }
@@ -35,7 +35,7 @@ export interface DashboardChartQuery {
   clampStart: boolean;
 }
 
-export function emptyDashboardChartSeries(): DashboardChartSeries {
+function emptyDashboardChartSeries(): DashboardChartSeries {
   return {
     dates: [],
     totals: [],

@@ -33,7 +33,7 @@ const ACCOUNT_FIELD_ALIASES = {
 } as const;
 
 /** Column header aliases for transaction import auto-mapping (English + Spanish). */
-export const TRANSACTION_FIELD_ALIASES = {
+const TRANSACTION_FIELD_ALIASES = {
   date: ["date", "fecha"],
   payee: [
     "payee",
@@ -54,7 +54,7 @@ export const TRANSACTION_FIELD_ALIASES = {
   currency: ["currency", "curr", "moneda"],
 } as const;
 
-export type TransactionImportField = keyof typeof TRANSACTION_FIELD_ALIASES;
+type TransactionImportField = keyof typeof TRANSACTION_FIELD_ALIASES;
 
 export type ImportColumnMapping = Record<TransactionImportField, string>;
 

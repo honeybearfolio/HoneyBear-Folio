@@ -84,7 +84,7 @@ function escapeCsvValue(v: unknown): string {
   return /[,"\n]/.test(escaped) ? `"${escaped}"` : escaped;
 }
 
-export interface ExportLabels {
+interface ExportLabels {
   date: string;
   account: string;
   payee: string;
@@ -103,7 +103,7 @@ export interface ExportLabels {
   pdfFormat: string;
 }
 
-export interface ReportLabels {
+interface ReportLabels {
   title: string;
   financial_summary: string;
   net_worth_evolution: string;

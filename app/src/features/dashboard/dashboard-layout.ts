@@ -17,7 +17,7 @@ export const DASHBOARD_WIDGET_IDS = [
   "upcomingScheduled",
 ] as const;
 
-export type DashboardWidgetId = (typeof DASHBOARD_WIDGET_IDS)[number];
+type DashboardWidgetId = (typeof DASHBOARD_WIDGET_IDS)[number];
 export type DashboardWidgetType = DashboardWidgetId;
 
 export const WIDGET_FILTER_FIELDS = [
@@ -130,23 +130,23 @@ export const WIDGET_TITLE_KEYS: Record<DashboardWidgetType, string> = {
   upcomingScheduled: "dashboard.upcoming_scheduled",
 };
 
-export function isSummaryWidget(type: DashboardWidgetType): boolean {
+function isSummaryWidget(type: DashboardWidgetType): boolean {
   return SUMMARY_WIDGET_IDS.has(type);
 }
 
-export function isDashboardWidgetId(
+function isDashboardWidgetId(
   value: unknown,
 ): value is DashboardWidgetType {
   return typeof value === "string" && WIDGET_ID_SET.has(value);
 }
 
-export function isWidgetFilterField(
+function isWidgetFilterField(
   value: unknown,
 ): value is WidgetFilterField {
   return typeof value === "string" && FILTER_FIELD_SET.has(value);
 }
 
-export function defaultWidgetSize(type: DashboardWidgetType): WidgetSize {
+function defaultWidgetSize(type: DashboardWidgetType): WidgetSize {
   if (isSummaryWidget(type)) return { w: 4, h: 3 };
   if (type === "cashFlow") return { w: 12, h: 10 };
   if (
@@ -232,7 +232,7 @@ export function cloneDefaultDashboardLayout(): DashboardWidgetInstance[] {
   }));
 }
 
-export function rectsOverlap(
+function rectsOverlap(
   a: Pick<DashboardWidgetInstance, "x" | "y" | "w" | "h">,
   b: Pick<DashboardWidgetInstance, "x" | "y" | "w" | "h">,
 ): boolean {
@@ -270,7 +270,7 @@ function fitRect(
   };
 }
 
-export function findOpenSpot(
+function findOpenSpot(
   layout: readonly DashboardWidgetInstance[],
   w: number,
   h: number,
@@ -303,7 +303,7 @@ export function createWidgetInstance(
   };
 }
 
-export function createInstanceId(): string {
+function createInstanceId(): string {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
     return crypto.randomUUID();
   }
