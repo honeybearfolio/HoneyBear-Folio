@@ -12,7 +12,7 @@ const t = ((key: string, opts?: Record<string, unknown>) => {
     return `${key}:${JSON.stringify(opts)}`;
   }
   return key;
-}) as TFunction;
+}) as unknown as TFunction;
 
 describe("toScheduledPayload", () => {
   it("maps cash transaction fields", () => {
