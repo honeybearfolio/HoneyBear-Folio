@@ -56,9 +56,6 @@ struct LlmStatusEvent {
 struct OllamaChatChunk {
     #[serde(default)]
     message: Option<OllamaMessage>,
-    #[serde(default)]
-    #[allow(dead_code)]
-    done: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

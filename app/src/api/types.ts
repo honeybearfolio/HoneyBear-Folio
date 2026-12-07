@@ -405,7 +405,7 @@ export type PdfReportType =
   | "goals"
   | "transactions";
 
-export interface ReportSummary {
+interface ReportSummary {
   net_worth: number;
   total_income: number;
   total_expenses: number;
@@ -414,7 +414,7 @@ export interface ReportSummary {
   account_count: number;
 }
 
-export interface ReportComparison {
+interface ReportComparison {
   start_date: string;
   end_date: string;
   total_income: number;
@@ -423,7 +423,7 @@ export interface ReportComparison {
   savings_rate: number;
 }
 
-export interface ReportAccountBalance {
+interface ReportAccountBalance {
   account_id: number;
   name: string;
   currency: string;
@@ -452,24 +452,24 @@ export interface ReportGoalProgress {
   status: string;
 }
 
-export interface ReportDataPoint {
+interface ReportDataPoint {
   label: string;
   value: number;
 }
 
-export interface ReportMonthlyData {
+interface ReportMonthlyData {
   label: string;
   income: number;
   expenses: number;
 }
 
-export interface ReportCategoryAmount {
+interface ReportCategoryAmount {
   category: string;
   amount: number;
   percentage: number;
 }
 
-export interface ReportCashFlow {
+interface ReportCashFlow {
   total_income: number;
   total_expenses: number;
   total_investments: number;
@@ -478,7 +478,7 @@ export interface ReportCashFlow {
   investment_categories: ReportCategoryAmount[];
 }
 
-export interface ReportHolding {
+interface ReportHolding {
   ticker: string;
   shares: number;
   price: number;
@@ -487,14 +487,14 @@ export interface ReportHolding {
   roi: number;
 }
 
-export interface ReportPortfolio {
+interface ReportPortfolio {
   total_value: number;
   total_cost_basis: number;
   overall_roi: number;
   holdings: ReportHolding[];
 }
 
-export interface ReportTransaction {
+interface ReportTransaction {
   date: string;
   payee: string;
   category: string;
@@ -506,7 +506,7 @@ export interface ReportTransaction {
   fee: number;
 }
 
-export interface ReportAccountTransactions {
+interface ReportAccountTransactions {
   account_name: string;
   currency: string;
   currency_symbol: string;
@@ -603,12 +603,12 @@ export interface ReportData {
   accounts_transactions: ReportAccountTransactions[];
 }
 
-export interface ExchangeRatePoint {
+interface ExchangeRatePoint {
   date: string;
   price: number;
 }
 
-export interface ExchangeRateSeries {
+interface ExchangeRateSeries {
   map: Record<string, number>;
   list: ExchangeRatePoint[];
 }

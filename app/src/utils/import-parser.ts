@@ -24,7 +24,7 @@ import {
 } from "./liabilities-io";
 import { rowsFromSheetData } from "./spreadsheet-io";
 
-export function isRecord(value: unknown): value is Record<string, unknown> {
+function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
@@ -133,7 +133,7 @@ export function parseJsonPreview(
   }
 }
 
-export async function parseXlsxPreview(
+async function parseXlsxPreview(
   buffer: ArrayBuffer,
   failedParseMessage: (error: string) => string,
 ): Promise<ImportParsePreview> {
@@ -167,7 +167,7 @@ export async function parseXlsxPreview(
   }
 }
 
-export function parseJsonForImport(text: string): ImportParseResult {
+function parseJsonForImport(text: string): ImportParseResult {
   try {
     const parsed: unknown = JSON.parse(text);
     return {
@@ -182,7 +182,7 @@ export function parseJsonForImport(text: string): ImportParseResult {
   }
 }
 
-export async function parseXlsxForImport(
+async function parseXlsxForImport(
   buffer: ArrayBuffer,
 ): Promise<ImportParseResult> {
   try {
@@ -238,11 +238,11 @@ export async function parseXlsxForImport(
   }
 }
 
-export async function readFileAsText(file: File): Promise<string> {
+async function readFileAsText(file: File): Promise<string> {
   return file.text();
 }
 
-export async function readFileAsArrayBuffer(file: File): Promise<ArrayBuffer> {
+async function readFileAsArrayBuffer(file: File): Promise<ArrayBuffer> {
   return file.arrayBuffer();
 }
 

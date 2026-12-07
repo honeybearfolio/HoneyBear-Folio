@@ -13,7 +13,7 @@ export type FormatNumberFn = (
 export type FormatDateFn = (value: string | Date | null | undefined) => string;
 
 /** Stringify numbers for simple component tests. */
-export const defaultFormatNumber: FormatNumberFn = (value) =>
+const defaultFormatNumber: FormatNumberFn = (value) =>
   typeof value === "number" || typeof value === "string" ? String(value) : "";
 
 /** Prefix numbers with `fmt-` (used by Sidebar tests). */

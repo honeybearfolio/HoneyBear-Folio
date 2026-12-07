@@ -34,7 +34,7 @@ export function extractTooltipNumericValue(
   return numericValue;
 }
 
-export function formatChartTooltipCurrency(
+function formatChartTooltipCurrency(
   formatNumber: ChartFormatNumber,
   value: number,
   options?: NumberFormatOptions,

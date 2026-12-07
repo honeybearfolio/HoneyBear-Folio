@@ -33,7 +33,7 @@ export function SkeletonChart({ className = "" }: SkeletonProps) {
   );
 }
 
-export function SkeletonRow() {
+function SkeletonRow() {
   return (
     <div className="flex items-center gap-4 py-3 px-4">
       <Skeleton className="h-4 w-1/4" />

@@ -50,5 +50,3 @@ export function ToastContainer() {
     document.body,
   );
 }
-
-export default ToastContainer;

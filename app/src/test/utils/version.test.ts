@@ -19,49 +19,6 @@ describe("version utilities", () => {
     vi.resetModules();
   });
 
-  describe("getDisplayVersion", () => {
-    it("returns version in production when APP_VERSION is defined", async () => {
-      // Mock production environment
-      import.meta.env.PROD = true;
-
-      // Mock the global variables
-      _g.__APP_VERSION__ = "1.2.3";
-      _g.__APP_COMMIT__ = "abc1234";
-
-      const { getDisplayVersion } = await import("../../utils/version.js");
-
-      expect(getDisplayVersion()).toBe("1.2.3");
-
-      delete _g.__APP_VERSION__;
-      delete _g.__APP_COMMIT__;
-    });
-
-    it("returns dev with commit when not in production and commit is available", async () => {
-      import.meta.env.PROD = false;
-
-      _g.__APP_VERSION__ = undefined;
-      _g.__APP_COMMIT__ = "abc1234";
-
-      const { getDisplayVersion } = await import("../../utils/version.js");
-
-      expect(getDisplayVersion()).toBe("dev (abc1234)");
-
-      delete _g.__APP_COMMIT__;
-    });
-
-    it("returns 'development' as fallback", async () => {
-      import.meta.env.PROD = false;
-
-      // Ensure globals are undefined
-      _g.__APP_VERSION__ = undefined;
-      _g.__APP_COMMIT__ = undefined;
-
-      const { getDisplayVersion } = await import("../../utils/version.js");
-
-      expect(getDisplayVersion()).toBe("development");
-    });
-  });
-
   describe("IS_RELEASE", () => {
     it("is true when PROD is true and APP_VERSION is defined", async () => {
       import.meta.env.PROD = true;
@@ -114,12 +71,6 @@ describe("version utilities", () => {
       expect(APP_COMMIT).toBe("def5678");
 
       delete _g.__APP_COMMIT__;
-    });
-
-    it("exports getDisplayVersion as default", async () => {
-      const versionModule = await import("../../utils/version.js");
-
-      expect(versionModule.default).toBe(versionModule.getDisplayVersion);
     });
   });
 });

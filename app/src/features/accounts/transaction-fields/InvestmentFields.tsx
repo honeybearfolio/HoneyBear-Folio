@@ -339,4 +339,4 @@ export default function InvestmentFields({
   );
 }
 
-export { BuySellField, SharesField, PricePerShareField, FeeField };
+export { SharesField, PricePerShareField, FeeField };

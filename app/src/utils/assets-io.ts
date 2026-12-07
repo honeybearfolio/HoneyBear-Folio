@@ -38,7 +38,7 @@ export const ASSET_CATEGORY_LABELS: Record<AssetCategory, string> = {
 };
 
 /** Localized category display labels from previous export versions. */
-export const LEGACY_ASSET_CATEGORY_LABELS: Record<string, AssetCategory> = {
+const LEGACY_ASSET_CATEGORY_LABELS: Record<string, AssetCategory> = {
   "real estate": "real_estate",
   inmueble: "real_estate",
   vehicle: "vehicle",
@@ -56,7 +56,7 @@ export const LEGACY_ASSET_CATEGORY_LABELS: Record<string, AssetCategory> = {
 };
 
 /** Column header aliases from previous localized XLSX exports. */
-export const ASSET_FIELD_ALIASES = {
+const ASSET_FIELD_ALIASES = {
   name: ["name", "nombre"],
   category: ["category", "categoría", "categoria"],
   currency: ["currency", "moneda"],
@@ -65,7 +65,7 @@ export const ASSET_FIELD_ALIASES = {
   date: ["date", "fecha", "latest_date"],
 } as const;
 
-export interface ExportValuation {
+interface ExportValuation {
   date: string;
   value: number;
 }

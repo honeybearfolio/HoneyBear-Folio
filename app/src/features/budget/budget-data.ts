@@ -117,7 +117,7 @@ export function readBudgetSettings(): BudgetSettings {
   };
 }
 
-export function revisionEffectiveOn(
+function revisionEffectiveOn(
   revisions: BudgetRevision[],
   date: string,
 ): BudgetRevision | null {
@@ -133,13 +133,13 @@ export function revisionEffectiveOn(
   return match;
 }
 
-export function lastDayOfMonth(month: string): string {
+function lastDayOfMonth(month: string): string {
   const [yearText, monthText] = month.split("-");
   const last = new Date(Number(yearText), Number(monthText), 0).getDate();
   return `${yearText ?? ""}-${monthText ?? ""}-${String(last).padStart(2, "0")}`;
 }
 
-export function revisionForMonth(
+function revisionForMonth(
   revisions: BudgetRevision[],
   month: string,
 ): BudgetRevision | null {
