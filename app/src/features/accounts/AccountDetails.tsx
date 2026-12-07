@@ -910,55 +910,61 @@ export default function AccountDetails({
         availableAccounts={availableAccounts}
       />
 
-      {isAdding && (
-        <TransactionForm
-          account={account}
-          availableAccounts={availableAccounts}
-          addTargetAccount={addTargetAccount}
-          setAddTargetAccount={handleAddTargetAccountChange}
-          transactionType={transactionType}
-          setTransactionType={setTransactionType}
-          date={date}
-          setDate={setDate}
-          payee={payee}
-          setPayee={setPayee}
-          category={category}
-          setCategory={setCategory}
-          notes={notes}
-          setNotes={setNotes}
-          amount={amount}
-          setAmount={setAmount}
-          ticker={ticker}
-          setTicker={setTicker}
-          shares={shares}
-          setShares={setShares}
-          pricePerShare={pricePerShare}
-          setPricePerShare={setPricePerShare}
-          fee={fee}
-          setFee={setFee}
-          isBuy={isBuy}
-          setIsBuy={setIsBuy}
-          selectedCurrency={selectedCurrency}
-          setSelectedCurrency={setSelectedCurrency}
-          tickerSuggestions={tickerSuggestions}
-          showTickerSuggestions={showTickerSuggestions}
-          setShowTickerSuggestions={setShowTickerSuggestions}
-          handleTickerChange={handleTickerChange}
-          handleSharesChange={handleSharesChange}
-          handlePricePerShareChange={handlePricePerShareChange}
-          payeeSuggestions={payeeSuggestions}
-          categorySuggestions={categorySuggestions}
-          handleAddTransaction={handleAddTransaction}
-          dateFormat={dateFormat}
-          firstDayOfWeek={firstDayOfWeek}
-          appCurrency={appCurrency}
-          checkAndPrompt={checkAndPrompt}
-        />
-      )}
-
       <TransactionList
         account={account}
-        hasInvestment={hasInvestment}
+        hasInvestment={
+          hasInvestment || (isAdding && transactionType === "investment")
+        }
+        entryRow={
+          isAdding ? (
+            <TransactionForm
+              account={account}
+              availableAccounts={availableAccounts}
+              addTargetAccount={addTargetAccount}
+              setAddTargetAccount={handleAddTargetAccountChange}
+              transactionType={transactionType}
+              setTransactionType={setTransactionType}
+              date={date}
+              setDate={setDate}
+              payee={payee}
+              setPayee={setPayee}
+              category={category}
+              setCategory={setCategory}
+              notes={notes}
+              setNotes={setNotes}
+              amount={amount}
+              setAmount={setAmount}
+              ticker={ticker}
+              setTicker={setTicker}
+              shares={shares}
+              setShares={setShares}
+              pricePerShare={pricePerShare}
+              setPricePerShare={setPricePerShare}
+              fee={fee}
+              setFee={setFee}
+              isBuy={isBuy}
+              setIsBuy={setIsBuy}
+              selectedCurrency={selectedCurrency}
+              setSelectedCurrency={setSelectedCurrency}
+              tickerSuggestions={tickerSuggestions}
+              showTickerSuggestions={showTickerSuggestions}
+              setShowTickerSuggestions={setShowTickerSuggestions}
+              handleTickerChange={handleTickerChange}
+              handleSharesChange={handleSharesChange}
+              handlePricePerShareChange={handlePricePerShareChange}
+              payeeSuggestions={payeeSuggestions}
+              categorySuggestions={categorySuggestions}
+              handleAddTransaction={handleAddTransaction}
+              dateFormat={dateFormat}
+              firstDayOfWeek={firstDayOfWeek}
+              appCurrency={appCurrency}
+              checkAndPrompt={checkAndPrompt}
+              showInvestmentColumns={
+                hasInvestment || transactionType === "investment"
+              }
+            />
+          ) : null
+        }
         sortConfig={sortConfig}
         onSort={handleSort}
         pendingOccurrences={pendingOccurrences}

@@ -309,7 +309,7 @@ export default function GoalsView() {
   }
 
   return (
-    <div className="space-y-6 p-4 md:p-8 max-w-5xl mx-auto">
+    <div className="space-y-3 p-3 md:p-4 max-w-5xl mx-auto">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">

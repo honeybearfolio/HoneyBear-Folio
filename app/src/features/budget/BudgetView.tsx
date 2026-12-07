@@ -321,7 +321,7 @@ export default function BudgetView() {
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-5xl animate-pulse space-y-6 p-4 md:p-8">
+      <div className="mx-auto max-w-5xl animate-pulse space-y-3 p-3 md:p-4">
         <div className="h-8 w-40 rounded bg-slate-200 dark:bg-slate-700" />
         <div className="h-36 rounded-2xl bg-slate-200 dark:bg-slate-800" />
         <div className="h-64 rounded-2xl bg-slate-200 dark:bg-slate-800" />
@@ -331,7 +331,7 @@ export default function BudgetView() {
 
   if (error) {
     return (
-      <div className="mx-auto max-w-5xl p-4 md:p-8">
+      <div className="mx-auto max-w-5xl p-3 md:p-4">
         <ErrorState
           title={t("error.failed_to_load")}
           message={error}
@@ -343,7 +343,7 @@ export default function BudgetView() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6 p-4 md:p-8">
+    <div className="mx-auto max-w-5xl space-y-3 p-3 md:p-4">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">
@@ -380,7 +380,7 @@ export default function BudgetView() {
         </div>
       </header>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-800 md:p-6">
+      <section className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-700 dark:bg-slate-800">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-4">
             <div className="rounded-xl bg-brand-50 p-3 text-brand-600 dark:bg-brand-900/30 dark:text-brand-300">
@@ -390,12 +390,12 @@ export default function BudgetView() {
               <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
                 {t("budget.total_spent")}
               </p>
-              <p className="mt-1 text-3xl font-bold text-slate-800 dark:text-slate-100">
+              <p className="mt-1 text-xl font-bold text-slate-800 dark:text-slate-100">
                 {formatNumber(totalSpent, { style: "currency", currency })}
               </p>
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-6 sm:min-w-64">
+          <div className="grid grid-cols-2 gap-3 sm:min-w-48">
             <div>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 {t("budget.total_budget")}
@@ -437,7 +437,7 @@ export default function BudgetView() {
         </div>
       </section>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-800 md:p-6">
+      <section className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-700 dark:bg-slate-800">
         <div className="mb-5">
           <h2 className="text-lg font-semibold text-slate-800 dark:text-slate-100">
             {t("budget.category_budgets")}
@@ -609,7 +609,7 @@ export default function BudgetView() {
       </section>
 
       {unbudgetedSpending.length > 0 && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-800 md:p-6">
+        <section className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-700 dark:bg-slate-800">
           <h2 className="text-lg font-semibold text-slate-800 dark:text-slate-100">
             {t("budget.unbudgeted_spending")}
           </h2>

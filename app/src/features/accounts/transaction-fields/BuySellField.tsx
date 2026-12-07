@@ -7,6 +7,7 @@ interface BuySellFieldProps {
   onChange: (isBuy: boolean) => void;
   variant?: FieldVariant;
   radioName?: string;
+  hideLabel?: boolean;
 }
 
 export default function BuySellField({
@@ -14,6 +15,7 @@ export default function BuySellField({
   onChange,
   variant = "form",
   radioName = "txType",
+  hideLabel = false,
 }: BuySellFieldProps) {
   const { t } = useTranslation();
 
@@ -54,9 +56,11 @@ export default function BuySellField({
 
   return (
     <div>
-      <label className={getLabelClassName(variant)}>
-        {t("scheduled.field.operation")}
-      </label>
+      {!hideLabel && (
+        <label className={getLabelClassName(variant)}>
+          {t("scheduled.field.operation")}
+        </label>
+      )}
       <div className="flex items-center gap-1 p-0.5 bg-slate-100 dark:bg-slate-700 rounded-lg">
         <button
           type="button"

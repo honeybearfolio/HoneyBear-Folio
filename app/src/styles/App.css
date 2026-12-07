@@ -15,8 +15,16 @@
     "Open Sans",
     "Helvetica Neue",
     sans-serif;
-  /* Global font size multiplier - default 1.0 (100%) */
+  /* Global font size multiplier - default 0.9 (90% of the compact root) */
   --hb-font-size: 0.9;
+}
+
+/*
+ * Compact root. Tailwind sizes are rem-based, so this shrinks type,
+ * padding, gaps, and icons together (~22% vs the 16px browser default).
+ */
+html {
+  font-size: 12.5px;
 }
 
 @layer base {
@@ -27,7 +35,7 @@
   /* Apply font-size scaling only to specific components (not modals) */
   .sidebar-container,
   main {
-    font-size: calc(14px * var(--hb-font-size));
+    font-size: calc(13px * var(--hb-font-size));
   }
 
   /* Custom Scrollbar - Modern Styling */
@@ -102,16 +110,16 @@
 @layer components {
   /* Common Header Styles */
   .hb-header-container {
-    @apply flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-2 min-w-0 overflow-visible;
+    @apply flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 mb-1 min-w-0 overflow-visible;
   }
 
   /* Version with larger margin bottom for pages that need it */
   .hb-header-container.mb-large {
-    @apply mb-8;
+    @apply mb-4;
   }
 
   .hb-header-title {
-    @apply text-3xl font-bold text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-3;
+    @apply text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-2;
   }
 
   .hb-header-subtitle {

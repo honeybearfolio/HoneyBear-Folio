@@ -12,8 +12,10 @@ import {
   type FieldVariant,
 } from "./styles";
 
+type InvestmentLayout = FieldVariant | "cells";
+
 interface InvestmentFieldsProps {
-  variant?: FieldVariant;
+  variant?: InvestmentLayout;
   date: string;
   onDateChange: (value: string) => void;
   dateFormat: string;
@@ -37,6 +39,7 @@ interface InvestmentFieldsProps {
   onShowTickerSuggestionsChange: (show: boolean) => void;
   onTickerSuggestionSelect: (suggestion: TickerSuggestion) => void;
   inputClassName?: string;
+  includeDate?: boolean;
 }
 
 function SharesField({
@@ -207,6 +210,7 @@ export default function InvestmentFields({
   onShowTickerSuggestionsChange,
   onTickerSuggestionSelect,
   inputClassName,
+  includeDate = true,
 }: InvestmentFieldsProps) {
   const inlineClass = inputClassName ?? getInputClassName("inline");
 
@@ -224,9 +228,9 @@ export default function InvestmentFields({
       showSuggestions={showTickerSuggestions}
       onShowSuggestionsChange={onShowTickerSuggestionsChange}
       onSuggestionSelect={onTickerSuggestionSelect}
-      variant={variant}
+      variant="inline"
       {...inlineFieldProps}
-      required={variant === "form"}
+      required={variant !== "inline"}
     />
   );
 
@@ -234,7 +238,7 @@ export default function InvestmentFields({
     <SharesField
       value={shares}
       onChange={onSharesChange}
-      variant={variant}
+      variant="inline"
       {...inlineFieldProps}
     />
   );
@@ -243,7 +247,7 @@ export default function InvestmentFields({
     <PricePerShareField
       value={pricePerShare}
       onChange={onPricePerShareChange}
-      variant={variant}
+      variant="inline"
       {...inlineFieldProps}
     />
   );
@@ -252,7 +256,7 @@ export default function InvestmentFields({
     <FeeField
       value={fee}
       onChange={onFeeChange}
-      variant={variant}
+      variant="inline"
       {...inlineFieldProps}
     />
   );
@@ -268,33 +272,70 @@ export default function InvestmentFields({
     );
   }
 
-  return (
-    <>
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        <TransactionDateField
-          value={date}
-          onChange={onDateChange}
-          dateFormat={dateFormat}
-          firstDayOfWeek={firstDayOfWeek}
-          variant="form"
-          required
-        />
-        <BuySellField isBuy={isBuy} onChange={onBuySellChange} variant="form" />
-        {tickerField}
-        {sharesField}
-      </div>
+  if (variant === "cells") {
+    return (
+      <>
+        <td className="px-2 py-1.5">
+          <BuySellField
+            isBuy={isBuy}
+            onChange={onBuySellChange}
+            variant="form"
+            hideLabel
+          />
+        </td>
+        <td className="px-2 py-1.5 text-center text-slate-400">—</td>
+        <td className="px-2 py-1.5 text-center text-slate-400">—</td>
+        <td className="px-2 py-1.5">{tickerField}</td>
+        <td className="px-2 py-1.5">{sharesField}</td>
+        <td className="px-2 py-1.5">{priceField}</td>
+        <td className="px-2 py-1.5">{feeField}</td>
+        <td className="px-2 py-1.5">
+          <CurrencyField
+            value={currency}
+            onChange={onCurrencyChange}
+            {...(onCurrencySelected ? { onCurrencySelected } : {})}
+            variant="inline"
+          />
+        </td>
+      </>
+    );
+  }
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        {priceField}
-        {feeField}
+  return (
+    <div className="flex flex-nowrap items-center gap-2 flex-1 min-w-0">
+      {includeDate && (
+        <div className="w-36 shrink-0">
+          <TransactionDateField
+            value={date}
+            onChange={onDateChange}
+            dateFormat={dateFormat}
+            firstDayOfWeek={firstDayOfWeek}
+            variant="inline"
+            required
+          />
+        </div>
+      )}
+      <div className="shrink-0">
+        <BuySellField
+          isBuy={isBuy}
+          onChange={onBuySellChange}
+          variant="form"
+          hideLabel
+        />
+      </div>
+      <div className="w-24 shrink-0">{tickerField}</div>
+      <div className="w-24 shrink-0">{sharesField}</div>
+      <div className="w-28 shrink-0">{priceField}</div>
+      <div className="w-24 shrink-0">{feeField}</div>
+      <div className="w-28 shrink-0">
         <CurrencyField
           value={currency}
           onChange={onCurrencyChange}
           {...(onCurrencySelected ? { onCurrencySelected } : {})}
-          variant="form"
+          variant="inline"
         />
       </div>
-    </>
+    </div>
   );
 }
 

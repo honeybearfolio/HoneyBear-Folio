@@ -685,7 +685,7 @@ export default function FireCalculator() {
             <p className="hb-header-subtitle">{t("fire.subtitle")}</p>
           </div>
         </header>
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
+        <div className="grid grid-cols-1 lg:grid-cols-4 gap-3">
           <SkeletonCard className="lg:col-span-1" />
           <div className="lg:col-span-3 space-y-6">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -731,7 +731,7 @@ export default function FireCalculator() {
         </div>
       </header>
 
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
+      <div className="grid grid-cols-1 lg:grid-cols-4 gap-3">
         {/* Inputs */}
         <FireInputsPanel
           currentNetWorth={currentNetWorth}

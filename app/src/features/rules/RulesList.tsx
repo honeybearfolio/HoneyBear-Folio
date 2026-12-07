@@ -445,7 +445,7 @@ export default function RulesList() {
             }}
             className="space-y-4"
           >
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
               {/* Conditions Section */}
               <div className="space-y-4">
                 <div className="flex items-center gap-4 min-h-[40px]">

@@ -297,7 +297,7 @@ export default function LiabilityTracker({
     );
 
   return (
-    <div className="space-y-6 p-4 md:p-8 max-w-5xl mx-auto">
+    <div className="space-y-3 p-3 md:p-4 max-w-5xl mx-auto">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">

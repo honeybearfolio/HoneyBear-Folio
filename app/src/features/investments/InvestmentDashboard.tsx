@@ -272,7 +272,7 @@ export default function InvestmentDashboard() {
       ) : (
         <>
           {/* Summary Card */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="bg-gradient-to-br from-white to-slate-50 dark:from-slate-800 dark:to-slate-800/50 p-6 rounded-2xl shadow-md border border-slate-200 dark:border-slate-700 flex flex-col justify-center transition-all duration-300">
               <h3 className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-3 group-hover:text-brand-600 dark:group-hover:text-brand-400 transition-colors">
                 {t("investment.summary.total_portfolio_value")}
@@ -321,7 +321,7 @@ export default function InvestmentDashboard() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 mb-3">
             {/* Portfolio Allocation */}
             <div className="chart-card">
               <div className="chart-header">
@@ -349,7 +349,7 @@ export default function InvestmentDashboard() {
             </div>
 
             {/* TreeMap */}
-            <div className="lg:col-span-2 bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-md border border-slate-200 dark:border-slate-700 flex flex-col h-[400px] hover:shadow-lg transition-shadow duration-300">
+            <div className="lg:col-span-2 bg-white dark:bg-slate-800 p-3 rounded-xl shadow-md border border-slate-200 dark:border-slate-700 flex flex-col h-[260px] hover:shadow-lg transition-shadow duration-300">
               <h3 className="text-lg font-semibold text-slate-800 dark:text-slate-200 mb-2">
                 {t("investment.heatmap.title")}
               </h3>
@@ -367,7 +367,7 @@ export default function InvestmentDashboard() {
           </div>
 
           {/* Holdings Table */}
-          <div className="bg-white dark:bg-slate-800 p-0 rounded-2xl shadow-md border border-slate-200 dark:border-slate-700 flex flex-col overflow-hidden h-full max-h-[600px] hover:shadow-lg transition-shadow duration-300">
+          <div className="bg-white dark:bg-slate-800 p-0 rounded-xl shadow-md border border-slate-200 dark:border-slate-700 flex flex-col overflow-hidden h-full max-h-[420px] hover:shadow-lg transition-shadow duration-300">
             <div className="p-6 border-b border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50">
               <h3 className="text-lg font-semibold text-slate-800 dark:text-slate-200">
                 {t("investment.holdings.title")}

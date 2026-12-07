@@ -311,8 +311,8 @@ describe("transaction-fields", () => {
         />,
       );
 
-      expect(screen.getByText("Amount")).toBeInTheDocument();
-      expect(screen.getByText("Currency")).toBeInTheDocument();
+      expect(screen.getByPlaceholderText("fmt-0")).toBeInTheDocument();
+      expect(screen.getByTestId("currency-select")).toBeInTheDocument();
     });
 
     it("renders only amount in inline variant", () => {
@@ -501,10 +501,10 @@ describe("transaction-fields", () => {
     it("renders full form layout with date, buy/sell, and currency", () => {
       render(<ControlledInvestmentFields />);
 
-      expect(screen.getByText("Date")).toBeInTheDocument();
-      expect(screen.getByText("Operation")).toBeInTheDocument();
-      expect(screen.getByText("Ticker")).toBeInTheDocument();
-      expect(screen.getByText("Currency")).toBeInTheDocument();
+      expect(screen.getByDisplayValue("2024-01-01")).toBeInTheDocument();
+      expect(screen.getByText("Buy")).toBeInTheDocument();
+      expect(screen.getByPlaceholderText("AAPL")).toBeInTheDocument();
+      expect(screen.getByTestId("currency-select")).toBeInTheDocument();
     });
 
     it("renders inline variant without labels", () => {

@@ -382,10 +382,8 @@ describe("AccountDetails coverage", () => {
       target: { value: "300" },
     });
 
-    fireEvent.submit(
-      screen
-        .getByRole("button", { name: /save transaction/i })
-        .closest("form")!,
+    await user.click(
+      screen.getByRole("button", { name: /save transaction/i }),
     );
 
     await waitFor(() => {
@@ -420,10 +418,8 @@ describe("AccountDetails coverage", () => {
       target: { value: "12" },
     });
 
-    fireEvent.submit(
-      screen
-        .getByRole("button", { name: /save transaction/i })
-        .closest("form")!,
+    await user.click(
+      screen.getByRole("button", { name: /save transaction/i }),
     );
 
     await waitFor(() => {

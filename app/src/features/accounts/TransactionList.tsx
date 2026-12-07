@@ -3,6 +3,7 @@ import {
   useRef,
   useState,
   type Dispatch,
+  type ReactNode,
   type SetStateAction,
 } from "react";
 import { Search } from "lucide-react";
@@ -63,6 +64,7 @@ interface TransactionListProps {
   dateFormat: string;
   firstDayOfWeek: number;
   getTagClasses: (tag: string) => string;
+  entryRow?: ReactNode;
 }
 
 const OVERSCAN = 8;
@@ -115,6 +117,7 @@ export default function TransactionList({
   dateFormat,
   firstDayOfWeek,
   getTagClasses,
+  entryRow,
 }: TransactionListProps) {
   const { t } = useTranslation();
   const rowCount = filteredTransactions.length;
@@ -137,6 +140,7 @@ export default function TransactionList({
             onSort={onSort}
           />
           <tbody className="bg-white dark:bg-slate-800 divide-y divide-slate-100 dark:divide-slate-700">
+            {entryRow}
             <PendingOccurrences
               pendingOccurrences={pendingOccurrences}
               account={account}
