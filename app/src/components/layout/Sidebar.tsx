@@ -297,15 +297,15 @@ export default function Sidebar({
     <div className="sidebar-container">
       {/* Header */}
       <div className="sidebar-header">
-        <div className="flex items-center justify-between mb-8">
+        <div className="flex items-center justify-between mb-3">
           <div className="sidebar-logo-container mb-0">
             <img
               src="/icon.png"
               alt="HoneyBear Folio"
-              className="w-10 h-10 object-contain"
+              className="w-7 h-7 object-contain"
             />
             <div>
-              <span className="text-xl font-bold text-bear-100">
+              <span className="text-sm font-bold text-bear-100">
                 HoneyBear <span className="text-brand-500">Folio</span>
               </span>
               <p className="sidebar-subtitle">{t("sidebar.subtitle")}</p>
@@ -317,7 +317,7 @@ export default function Sidebar({
             title={t("app.hide_sidebar")}
             aria-label={t("app.hide_sidebar")}
           >
-            <PanelLeftClose className="w-5 h-5" />
+            <PanelLeftClose className="w-4 h-4" />
           </button>
         </div>
 
@@ -353,10 +353,10 @@ export default function Sidebar({
             <div
               className={`net-worth-value ${
                 formattedTotalBalance.length > 20
-                  ? "text-lg"
+                  ? "text-sm"
                   : formattedTotalBalance.length > 15
-                    ? "text-xl"
-                    : "text-2xl"
+                    ? "text-base"
+                    : "text-lg"
               }`}
             >
               <MaskedNumber
@@ -377,7 +377,7 @@ export default function Sidebar({
               onClick={() => {
                 handleSelect("dashboard");
               }}
-              className="sidebar-back-button group mb-6"
+              className="sidebar-back-button group mb-2"
             >
               <ArrowLeft className="w-4 h-4 transition-transform duration-200 group-hover:-translate-x-0.5" />
               <span className="font-medium">{t("settings.back")}</span>

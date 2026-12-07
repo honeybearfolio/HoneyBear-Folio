@@ -143,7 +143,7 @@ function App() {
 
   if (sessionError) {
     return (
-      <div className="p-8">
+      <div className="p-4">
         <ErrorState
           title={t("error.failed_to_load")}
           message={sessionError}
@@ -219,6 +219,8 @@ function MainApp({ activeSession, onSwitchSession }: MainAppProps) {
           parsed >= APP_DEFAULTS.SIDEBAR_MIN_WIDTH &&
           parsed <= APP_DEFAULTS.SIDEBAR_MAX_WIDTH
         ) {
+          // Previous default was 320px. Treat that as "never customized".
+          if (parsed === 320) return APP_DEFAULTS.SIDEBAR_WIDTH;
           return parsed;
         }
       }

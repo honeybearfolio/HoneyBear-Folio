@@ -13,6 +13,7 @@ interface AmountFieldProps {
   onChange: (value: number | string) => void;
   variant?: FieldVariant;
   className?: string;
+  hideLabel?: boolean;
 }
 
 export default function AmountField({
@@ -20,6 +21,7 @@ export default function AmountField({
   onChange,
   variant = "form",
   className,
+  hideLabel = false,
 }: AmountFieldProps) {
   const { t } = useTranslation();
   const formatNumber = useFormatNumber();
@@ -43,9 +45,11 @@ export default function AmountField({
 
   return (
     <div>
-      <label className={getLabelClassName(variant)}>
-        {t("import.field.amount")}
-      </label>
+      {!hideLabel && (
+        <label className={getLabelClassName(variant)}>
+          {t("import.field.amount")}
+        </label>
+      )}
       <input
         type="text"
         inputMode="decimal"
@@ -83,14 +87,23 @@ export function TransactionAmountFields({
 }: TransactionAmountFieldsProps) {
   if (variant === "form") {
     return (
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        <AmountField value={amount} onChange={onAmountChange} variant="form" />
-        <CurrencyField
-          value={currency}
-          onChange={onCurrencyChange}
-          {...(onCurrencySelected ? { onCurrencySelected } : {})}
-          variant="form"
-        />
+      <div className="flex flex-nowrap items-center gap-2">
+        <div className="w-28 shrink-0">
+          <AmountField
+            value={amount}
+            onChange={onAmountChange}
+            variant="form"
+            hideLabel
+          />
+        </div>
+        <div className="w-28 shrink-0">
+          <CurrencyField
+            value={currency}
+            onChange={onCurrencyChange}
+            {...(onCurrencySelected ? { onCurrencySelected } : {})}
+            variant="inline"
+          />
+        </div>
       </div>
     );
   }

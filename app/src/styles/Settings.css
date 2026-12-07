@@ -14,7 +14,7 @@
 
   .settings-view-title {
     @apply text-2xl font-bold text-slate-800 dark:text-slate-100 tracking-tight;
-    font-size: calc(1.5rem * var(--hb-font-size));
+    font-size: calc(1.25rem * var(--hb-font-size));
   }
 
   .settings-view-body {
@@ -28,7 +28,7 @@
 
   .settings-section-title .settings-section-heading {
     @apply text-lg font-semibold text-slate-700 dark:text-slate-200;
-    font-size: calc(1.125rem * var(--hb-font-size));
+    font-size: calc(1rem * var(--hb-font-size));
   }
 
   .settings-label {
@@ -327,23 +327,23 @@
 
 /* Scale inline Tailwind text utilities within the settings view */
 .settings-view .text-xs {
-  font-size: calc(0.75rem * var(--hb-font-size));
+  font-size: calc(0.8rem * var(--hb-font-size));
 }
 .settings-view .text-sm {
   font-size: calc(0.875rem * var(--hb-font-size));
 }
 .settings-view .text-base {
-  font-size: calc(1rem * var(--hb-font-size));
+  font-size: calc(0.95rem * var(--hb-font-size));
 }
 .settings-view .text-lg {
-  font-size: calc(1.125rem * var(--hb-font-size));
+  font-size: calc(1rem * var(--hb-font-size));
 }
 .settings-view .text-xl {
-  font-size: calc(1.25rem * var(--hb-font-size));
+  font-size: calc(1.0625rem * var(--hb-font-size));
 }
 .settings-view .text-2xl {
-  font-size: calc(1.5rem * var(--hb-font-size));
+  font-size: calc(1.3rem * var(--hb-font-size));
 }
 .settings-view .text-3xl {
-  font-size: calc(1.875rem * var(--hb-font-size));
+  font-size: calc(1.5rem * var(--hb-font-size));
 }

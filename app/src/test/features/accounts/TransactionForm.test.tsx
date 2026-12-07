@@ -248,10 +248,8 @@ describe("TransactionForm", () => {
     const props = createDefaultProps();
     render(<TransactionForm {...props} />);
 
-    fireEvent.submit(
-      screen
-        .getByRole("button", { name: /save transaction/i })
-        .closest("form")!,
+    fireEvent.click(
+      screen.getByRole("button", { name: /save transaction/i }),
     );
 
     expect(props.handleAddTransaction).toHaveBeenCalled();

@@ -72,7 +72,7 @@ export default function FireInputsPanel({
   const { t } = useTranslation();
 
   return (
-    <div className="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-md border border-slate-200 dark:border-slate-700 space-y-6 h-fit hover:shadow-lg transition-shadow duration-300">
+    <div className="bg-white dark:bg-slate-800 p-3 rounded-xl shadow-md border border-slate-200 dark:border-slate-700 space-y-3 h-fit hover:shadow-lg transition-shadow duration-300">
       <div className="flex items-center justify-between mb-4">
         <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100">
           {t("fire.parameters")}

@@ -114,7 +114,7 @@ export default function FireResultsPanel({
       </div>
 
       {/* Chart */}
-      <div className="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-md border border-slate-200 dark:border-slate-700 flex-1 min-h-[400px] hover:shadow-lg transition-shadow duration-300">
+      <div className="bg-white dark:bg-slate-800 p-3 rounded-xl shadow-md border border-slate-200 dark:border-slate-700 flex-1 min-h-[260px] hover:shadow-lg transition-shadow duration-300">
         <div className="flex items-center justify-between mb-2">
           <div>
             <h3 className="text-lg font-semibold text-slate-700 dark:text-slate-200">
@@ -134,7 +134,7 @@ export default function FireResultsPanel({
             </div>
           )}
         </div>
-        <div className="h-[350px]">
+        <div className="h-[240px]">
           <Line
             data={chartData}
             options={{
