@@ -103,17 +103,17 @@ const DEFAULT_PLACEMENTS: Array<{
   w: number;
   h: number;
 }> = [
-  { type: "summaryNetWorth", x: 0, y: 0, w: 4, h: 3 },
-  { type: "summaryAccounts", x: 4, y: 0, w: 4, h: 3 },
-  { type: "summaryTransactions", x: 8, y: 0, w: 4, h: 3 },
-  { type: "netWorth", x: 0, y: 3, w: 12, h: 8 },
-  { type: "incomeVsExpenses", x: 0, y: 11, w: 12, h: 8 },
-  { type: "cashFlow", x: 0, y: 19, w: 12, h: 10 },
-  { type: "assetAllocation", x: 0, y: 29, w: 6, h: 8 },
-  { type: "expensesByCategory", x: 6, y: 29, w: 6, h: 8 },
-  { type: "budgetHealth", x: 0, y: 37, w: 6, h: 7 },
-  { type: "goalProgress", x: 6, y: 37, w: 6, h: 7 },
-  { type: "upcomingScheduled", x: 0, y: 44, w: 12, h: 8 },
+  { type: "summaryNetWorth", x: 0, y: 0, w: 4, h: 2 },
+  { type: "summaryAccounts", x: 4, y: 0, w: 4, h: 2 },
+  { type: "summaryTransactions", x: 8, y: 0, w: 4, h: 2 },
+  { type: "netWorth", x: 0, y: 2, w: 12, h: 8 },
+  { type: "incomeVsExpenses", x: 0, y: 10, w: 12, h: 8 },
+  { type: "cashFlow", x: 0, y: 18, w: 12, h: 10 },
+  { type: "assetAllocation", x: 0, y: 28, w: 6, h: 8 },
+  { type: "expensesByCategory", x: 6, y: 28, w: 6, h: 8 },
+  { type: "budgetHealth", x: 0, y: 36, w: 6, h: 6 },
+  { type: "goalProgress", x: 6, y: 36, w: 6, h: 6 },
+  { type: "upcomingScheduled", x: 0, y: 42, w: 12, h: 6 },
 ];
 
 export const WIDGET_TITLE_KEYS: Record<DashboardWidgetType, string> = {
@@ -147,17 +147,15 @@ function isWidgetFilterField(
 }
 
 function defaultWidgetSize(type: DashboardWidgetType): WidgetSize {
-  if (isSummaryWidget(type)) return { w: 4, h: 3 };
+  if (isSummaryWidget(type)) return { w: 4, h: 2 };
   if (type === "cashFlow") return { w: 12, h: 10 };
-  if (
-    type === "assetAllocation" ||
-    type === "expensesByCategory" ||
-    type === "budgetHealth" ||
-    type === "goalProgress"
-  ) {
+  if (type === "budgetHealth" || type === "goalProgress") {
+    return { w: 6, h: 6 };
+  }
+  if (type === "upcomingScheduled") return { w: 12, h: 6 };
+  if (type === "assetAllocation" || type === "expensesByCategory") {
     return { w: 6, h: 8 };
   }
-  if (type === "upcomingScheduled") return { w: 12, h: 8 };
   return { w: 12, h: 8 };
 }
 

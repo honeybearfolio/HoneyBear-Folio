@@ -37,7 +37,7 @@ describe("normalizeDashboardLayout", () => {
       "summaryNetWorth",
       "assetAllocation",
     ]);
-    expect(layout[0]).toMatchObject({ x: 0, y: 0, w: 4, h: 3, filters: [] });
+    expect(layout[0]).toMatchObject({ x: 0, y: 0, w: 4, h: 2, filters: [] });
     expect(layout[1]).toMatchObject({ x: 4, y: 0, w: 6, h: 8 });
   });
 
