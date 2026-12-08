@@ -3,7 +3,8 @@ import "../../styles/Settings.css";
 import { useNumberFormat } from "../../stores/number-format";
 import { useTheme } from "../../stores/theme";
 import ErrorBoundary from "../../components/layout/ErrorBoundary";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { rust } from "../../api/tauri-client";
 import { save } from "@tauri-apps/plugin-dialog";
 import { open } from "@tauri-apps/plugin-shell";
@@ -38,6 +39,15 @@ export default function SettingsView({
   sidebarVisibility,
   onChangeSidebarVisibility,
 }: SettingsViewProps) {
+  const [tooltip, setTooltip] = useState<{
+    text: string;
+    anchorTop: number;
+    anchorBottom: number;
+    centerX: number;
+    position: { left: number; top: number } | null;
+    placement: "above" | "below";
+  } | null>(null);
+  const tooltipRef = useRef<HTMLDivElement>(null);
   const { t } = useTranslation();
   const {
     locale,
@@ -89,24 +99,74 @@ export default function SettingsView({
     })();
   }, []);
 
+  useLayoutEffect(() => {
+    if (!tooltip || !tooltipRef.current) return;
+
+    const tooltipRect = tooltipRef.current.getBoundingClientRect();
+    const left = Math.round(
+      Math.max(
+        12,
+        Math.min(
+          tooltip.centerX - tooltipRect.width / 2,
+          window.innerWidth - tooltipRect.width - 12,
+        ),
+      ),
+    );
+    const spaceAbove = tooltip.anchorTop - 12;
+    const spaceBelow = window.innerHeight - tooltip.anchorBottom - 12;
+    const placement =
+      spaceAbove >= tooltipRect.height || spaceAbove >= spaceBelow
+        ? "above"
+        : "below";
+    const requestedTop =
+      placement === "above"
+        ? tooltip.anchorTop - tooltipRect.height - 10
+        : tooltip.anchorBottom + 10;
+    const top = Math.round(
+      Math.max(
+        12,
+        Math.min(requestedTop, window.innerHeight - tooltipRect.height - 12),
+      ),
+    );
+
+    setTooltip((current) => {
+      if (!current) return current;
+      if (
+        current.position?.left === left &&
+        current.position.top === top &&
+        current.placement === placement
+      ) {
+        return current;
+      }
+      return { ...current, position: { left, top }, placement };
+    });
+  }, [
+    tooltip?.anchorBottom,
+    tooltip?.anchorTop,
+    tooltip?.centerX,
+    tooltip?.text,
+  ]);
+
   function showTooltip(e: React.MouseEvent | React.FocusEvent) {
     const el = e.currentTarget as HTMLElement;
-    try {
-      const rect = el.getBoundingClientRect();
-      el.style.setProperty("--tooltip-top", `${String(rect.top - 8)}px`);
-      el.style.setProperty(
-        "--tooltip-left",
-        `${String(rect.left + rect.width / 2)}px`,
-      );
-      el.setAttribute("data-tooltip-visible", "true");
-    } catch {
-      // ignore measurement errors
-    }
+    const text = el.getAttribute("data-tooltip");
+    if (!text) return;
+    const rect = el.getBoundingClientRect();
+    el.setAttribute("aria-describedby", "settings-tooltip");
+    setTooltip({
+      text,
+      anchorTop: rect.top,
+      anchorBottom: rect.bottom,
+      centerX: rect.left + rect.width / 2,
+      position: null,
+      placement: "above",
+    });
   }
 
   function hideTooltip(e: React.MouseEvent | React.FocusEvent) {
     const el = e.currentTarget as HTMLElement;
-    el.removeAttribute("data-tooltip-visible");
+    el.removeAttribute("aria-describedby");
+    setTooltip(null);
   }
 
   async function openExternal(url: string) {
@@ -289,6 +349,24 @@ export default function SettingsView({
           </button>
         </div>
       </div>
+      {tooltip &&
+        createPortal(
+          <div
+            ref={tooltipRef}
+            id="settings-tooltip"
+            className="settings-tooltip"
+            role="tooltip"
+            data-placement={tooltip.placement}
+            style={{
+              left: tooltip.position?.left ?? tooltip.centerX,
+              top: tooltip.position?.top ?? tooltip.anchorTop,
+              visibility: tooltip.position ? "visible" : "hidden",
+            }}
+          >
+            {tooltip.text}
+          </div>,
+          document.body,
+        )}
       {dialog}
     </ErrorBoundary>
   );
