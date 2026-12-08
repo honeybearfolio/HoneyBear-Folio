@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import TransactionRow from "../../../features/accounts/TransactionRow";
+import { usePrivacyStore } from "../../../stores/privacy";
 
 vi.mock("../../../utils/format", () => ({
   useParseNumber: () => (val: unknown) => Number(val),
@@ -123,9 +124,25 @@ describe("TransactionRow", () => {
     });
 
     expect(
-      screen.getByRole("button", { name: "Duplicate" }),
+      screen.getByRole("menuitem", { name: "Duplicate" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Delete" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("menuitem", { name: "Delete" }),
+    ).toBeInTheDocument();
+  });
+
+  it("edits from the menu and disables copying details in privacy mode", () => {
+    usePrivacyStore.setState({ isPrivacyMode: true });
+    const { props } = renderRow({
+      menuOpenId: "tx1",
+      menuCoords: { x: 100, y: 200 },
+    });
+    expect(
+      screen.getByRole("menuitem", { name: "Copy details" }),
+    ).toBeDisabled();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Edit" }));
+    expect(props.startEditing).toHaveBeenCalledWith(tx);
+    usePrivacyStore.setState({ isPrivacyMode: false });
   });
 
   it("opens the action menu upward when the row is at the bottom of the viewport", () => {
@@ -153,7 +170,7 @@ describe("TransactionRow", () => {
       menuCoords: { x: 100, y: 200 },
     });
 
-    await user.click(screen.getByRole("button", { name: "Duplicate" }));
+    await user.click(screen.getByRole("menuitem", { name: "Duplicate" }));
 
     expect(props.duplicateTransaction).toHaveBeenCalledWith(tx);
     expect(props.setMenuOpenId).toHaveBeenCalledWith(null);
@@ -166,7 +183,7 @@ describe("TransactionRow", () => {
       menuCoords: { x: 100, y: 200 },
     });
 
-    await user.click(screen.getByRole("button", { name: "Delete" }));
+    await user.click(screen.getByRole("menuitem", { name: "Delete" }));
 
     expect(props.deleteTransaction).toHaveBeenCalledWith("tx1");
   });

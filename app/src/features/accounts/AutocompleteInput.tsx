@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { ArrowRightLeft } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useFixedMenuPosition } from "../../components/ui/fixedMenuPosition";
+import { TEXT_CONTEXT_MENU_OPEN } from "../../components/ui/contextMenuEvents";
 import type { AutocompleteInputProps } from "./account-details-types";
 import { applySuggestionKey } from "./suggestion-keys";
 
@@ -19,6 +20,21 @@ export default function AutocompleteInput({
   const [isOpen, setIsOpen] = useState(false);
   const anchorRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLUListElement>(null);
+
+  useEffect(() => {
+    const closeSuggestions = (event: Event) => {
+      if (
+        event instanceof CustomEvent &&
+        event.detail instanceof Node &&
+        anchorRef.current?.contains(event.detail)
+      ) {
+        setIsOpen(false);
+      }
+    };
+    window.addEventListener(TEXT_CONTEXT_MENU_OPEN, closeSuggestions);
+    return () =>
+      window.removeEventListener(TEXT_CONTEXT_MENU_OPEN, closeSuggestions);
+  }, []);
 
   const filtered = useMemo(() => {
     if (!value) {
@@ -87,6 +103,9 @@ export default function AutocompleteInput({
         onFocus={() => {
           setIsOpen(true);
         }}
+        onClick={() => {
+          setIsOpen(true);
+        }}
         onKeyDown={handleKeyDown}
         aria-expanded={menuOpen}
         aria-autocomplete="list"
@@ -119,6 +138,7 @@ export default function AutocompleteInput({
                   setHighlighted(i);
                 }}
                 onMouseDown={(e) => {
+                  if (e.button !== 0) return;
                   e.preventDefault();
                   onChange(s.value);
                   setIsOpen(false);

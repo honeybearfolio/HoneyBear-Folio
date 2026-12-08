@@ -22,8 +22,13 @@ import {
   Square,
   Brain,
   Lightbulb,
+  Copy,
 } from "lucide-react";
 import "../../styles/Chat.css";
+import { copyText, useContextMenu } from "../../components/ui/ContextMenu";
+import { usePrivacyStore } from "../../stores/privacy";
+import { useToast } from "../../stores/toast";
+import { handleAsyncError } from "../../utils/errors";
 
 const TOOL_DISPLAY_NAMES: Record<string, string> = {
   get_accounts: "accounts",
@@ -110,13 +115,31 @@ interface MessageBubbleProps {
 
 function MessageBubble({ message, toolCalls }: MessageBubbleProps) {
   const { t } = useTranslation();
+  const { openMenu, menu } = useContextMenu();
+  const isPrivacyMode = usePrivacyStore((state) => state.isPrivacyMode);
   const isUser = message.role === "user";
   const isTool = message.role === "tool";
   const [expanded, setExpanded] = useState(false);
 
   if (isTool) {
     return (
-      <div className="chat-tool-result">
+      <div
+        className="chat-tool-result"
+        tabIndex={0}
+        onContextMenu={(event) => {
+          openMenu(event, [
+            {
+              label: t("context_menu.copy_message"),
+              icon: Copy,
+              disabled: isPrivacyMode || !message.content,
+              action: () => {
+                void copyText(message.content ?? "");
+              },
+            },
+          ]);
+        }}
+      >
+        {menu}
         <button
           className="chat-tool-toggle"
           onClick={() => {
@@ -162,7 +185,21 @@ function MessageBubble({ message, toolCalls }: MessageBubbleProps) {
   return (
     <div
       className={`chat-message ${isUser ? "chat-message-user" : "chat-message-assistant"}`}
+      tabIndex={0}
+      onContextMenu={(event) => {
+        openMenu(event, [
+          {
+            label: t("context_menu.copy_message"),
+            icon: Copy,
+            disabled: isPrivacyMode || !message.content,
+            action: () => {
+              void copyText(message.content ?? "");
+            },
+          },
+        ]);
+      }}
     >
+      {menu}
       <div
         className={`chat-avatar ${isUser ? "chat-avatar-user" : "chat-avatar-assistant"}`}
       >
@@ -212,6 +249,8 @@ interface StreamingSegment {
 
 export default function ChatView() {
   const { t } = useTranslation();
+  const { openMenu, menu } = useContextMenu();
+  const { showToast } = useToast();
   const [configured, setConfigured] = useState<boolean | null>(null); // null = loading
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeConvo, setActiveConvo] = useState<Conversation | null>(null);
@@ -432,11 +471,7 @@ export default function ChatView() {
     }
   }
 
-  async function handleDeleteConversation(
-    convo: Conversation,
-    e: React.MouseEvent,
-  ) {
-    e.stopPropagation();
+  async function handleDeleteConversation(convo: Conversation) {
     try {
       await rust.delete_conversation({ conversationId: convo.id });
       if (activeConvo?.id === convo.id) {
@@ -444,8 +479,15 @@ export default function ChatView() {
         setMessages([]);
       }
       await loadConversations();
-    } catch {
-      // ignore
+    } catch (error) {
+      handleAsyncError({
+        context: "Failed to delete conversation",
+        error,
+        userMessage: t("error.operation_failed"),
+        toast: (message) => {
+          showToast(message, { type: "error" });
+        },
+      });
     }
   }
 
@@ -473,8 +515,15 @@ export default function ChatView() {
               : prev,
           );
         }
-      } catch {
-        // ignore
+      } catch (error) {
+        handleAsyncError({
+          context: "Failed to rename conversation",
+          error,
+          userMessage: t("error.operation_failed"),
+          toast: (message) => {
+            showToast(message, { type: "error" });
+          },
+        });
       }
     }
     setEditingTitle(null);
@@ -616,6 +665,7 @@ export default function ChatView() {
 
   return (
     <div className="chat-container">
+      {menu}
       {/* Conversation sidebar */}
       <div className="chat-sidebar">
         <button
@@ -637,6 +687,28 @@ export default function ChatView() {
             conversations.map((convo) => (
               <div
                 key={convo.id}
+                tabIndex={0}
+                onContextMenu={(event) => {
+                  if (editingTitle === convo.id) return;
+                  openMenu(event, [
+                    {
+                      label: t("chat.rename_conversation"),
+                      icon: Pencil,
+                      action: () => {
+                        setEditingTitle(convo.id);
+                        setEditTitleValue(convo.title || "");
+                      },
+                    },
+                    {
+                      label: t("chat.delete_conversation"),
+                      icon: Trash2,
+                      destructive: true,
+                      action: () => {
+                        void handleDeleteConversation(convo);
+                      },
+                    },
+                  ]);
+                }}
                 className={`chat-convo-item group ${
                   activeConvo?.id === convo.id ? "chat-convo-active" : ""
                 }`}
@@ -679,7 +751,8 @@ export default function ChatView() {
                       </button>
                       <button
                         onClick={(e) => {
-                          void handleDeleteConversation(convo, e);
+                          e.stopPropagation();
+                          void handleDeleteConversation(convo);
                         }}
                         title={t("chat.delete_conversation")}
                         aria-label={t("chat.delete_conversation")}

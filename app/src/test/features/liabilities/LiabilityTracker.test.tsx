@@ -116,6 +116,13 @@ describe("LiabilityTracker", () => {
     });
   });
 
+  it("opens a liability menu and adds a valuation", async () => {
+    render(<LiabilityTracker />);
+    fireEvent.contextMenu(await screen.findByText("Mortgage"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Add Balance" }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
   it("shows empty state when no liabilities", async () => {
     mockedInvoke.mockImplementation(() => Promise.resolve([]));
     render(<LiabilityTracker />);

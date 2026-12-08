@@ -18,6 +18,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useConfirm } from "../../stores/confirm";
+import { useContextMenu } from "../../components/ui/ContextMenu";
 import { useToast } from "../../stores/toast";
 import { useTranslation } from "react-i18next";
 import { useNumberFormat } from "../../stores/number-format";
@@ -107,6 +108,7 @@ function toProgressBalance(
 
 export default function GoalsView() {
   const { t } = useTranslation();
+  const { openMenu, menu } = useContextMenu();
   const { currency: appCurrency } = useNumberFormat();
   const formatNumber = useFormatNumber();
   const formatDate = useFormatDate();
@@ -310,6 +312,7 @@ export default function GoalsView() {
 
   return (
     <div className="space-y-3 p-3 md:p-4 max-w-5xl mx-auto">
+      {menu}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">
@@ -396,6 +399,50 @@ export default function GoalsView() {
             return (
               <div
                 key={goal.id}
+                tabIndex={0}
+                onContextMenu={(event) => {
+                  openMenu(event, [
+                    {
+                      label: t("goals.edit"),
+                      icon: Edit,
+                      action: () => {
+                        setEditingGoal(goal);
+                        setShowModal(true);
+                      },
+                    },
+                    {
+                      label: t(
+                        goal.archived ? "goals.restore" : "goals.archive",
+                      ),
+                      icon: goal.archived ? ArchiveRestore : Archive,
+                      action: () => {
+                        void handleArchive(goal, !goal.archived);
+                      },
+                    },
+                    {
+                      label: t(
+                        expanded ? "goals.hide_sources" : "goals.show_sources",
+                      ),
+                      icon: expanded ? ChevronUp : ChevronDown,
+                      action: () => {
+                        setExpandedIds((current) => {
+                          const next = new Set(current);
+                          if (next.has(goal.id)) next.delete(goal.id);
+                          else next.add(goal.id);
+                          return next;
+                        });
+                      },
+                    },
+                    {
+                      label: t("goals.delete"),
+                      icon: Trash2,
+                      destructive: true,
+                      action: () => {
+                        void handleDelete(goal);
+                      },
+                    },
+                  ]);
+                }}
                 className={`bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden ${
                   goal.archived ? "opacity-70" : ""
                 }`}

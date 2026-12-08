@@ -313,7 +313,9 @@ describe("TransactionRow coverage", () => {
       },
     });
 
-    await user.click(await screen.findByRole("button", { name: "Duplicate" }));
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Duplicate" }),
+    );
     expect(props.duplicateTransaction).toHaveBeenCalledWith(cashTx);
   });
 

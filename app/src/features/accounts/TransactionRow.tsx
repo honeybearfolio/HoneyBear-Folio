@@ -6,7 +6,9 @@ import {
   type SetStateAction,
 } from "react";
 import { createPortal } from "react-dom";
-import { MoreVertical, Copy, Trash2, Check, X } from "lucide-react";
+import { MoreVertical, Copy, Trash2, Check, X, Edit } from "lucide-react";
+import { copyText, LegacyMenuKeyboard } from "../../components/ui/ContextMenu";
+import { usePrivacyStore } from "../../stores/privacy";
 import { actionMenuStyle } from "../../components/ui/fixedMenuPosition";
 import MaskedNumber from "../../components/ui/MaskedNumber";
 import { useTranslation } from "react-i18next";
@@ -118,6 +120,7 @@ export default function TransactionRow({
   getTagClasses,
 }: TransactionRowProps) {
   const { t } = useTranslation();
+  const isPrivacyMode = usePrivacyStore((state) => state.isPrivacyMode);
   const parseNumber = useParseNumber();
   const formatDate = useFormatDate();
 
@@ -147,11 +150,16 @@ export default function TransactionRow({
   return (
     <tr
       key={tx.id}
+      tabIndex={editingId === tx.id ? undefined : 0}
       className="hover:bg-gradient-to-r hover:from-slate-50 hover:to-transparent dark:hover:from-slate-700/50 group transition-all duration-200"
       onContextMenu={(e) => {
         if (editingId !== tx.id) {
           e.preventDefault();
-          setMenuCoords({ x: e.clientX, y: e.clientY });
+          const rect = e.currentTarget.getBoundingClientRect();
+          setMenuCoords({
+            x: e.clientX || rect.left,
+            y: e.clientY || rect.bottom,
+          });
           setMenuOpenId(tx.id);
         }
       }}
@@ -592,10 +600,62 @@ export default function TransactionRow({
               menuCoords &&
               createPortal(
                 <div
+                  role="menu"
                   className="fixed z-50 w-44 bg-white dark:bg-slate-800 rounded-xl shadow-2xl border-2 border-slate-200 dark:border-slate-700 py-1.5 animate-fade-in action-menu-portal"
-                  style={actionMenuStyle(menuCoords, 176, 112)}
+                  style={actionMenuStyle(menuCoords, 176, 200)}
                 >
+                  <LegacyMenuKeyboard
+                    close={() => {
+                      setMenuOpenId(null);
+                      setMenuCoords(null);
+                    }}
+                  />
                   <button
+                    role="menuitem"
+                    onClick={() => {
+                      startEditing(tx);
+                      setMenuOpenId(null);
+                      setMenuCoords(null);
+                    }}
+                    className="w-full text-left px-4 py-2.5 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center gap-3 font-medium transition-colors"
+                  >
+                    <Edit className="w-4 h-4 text-slate-400 dark:text-slate-500" />
+                    {t("context_menu.edit")}
+                  </button>
+                  <button
+                    role="menuitem"
+                    disabled={isPrivacyMode}
+                    onClick={() => {
+                      void copyText(
+                        [
+                          tx.date,
+                          tx.payee,
+                          tx.category,
+                          tx.notes,
+                          String(tx.amount),
+                          tx.currency,
+                          tx.account_name,
+                          tx.ticker,
+                          tx.shares == null ? "" : String(tx.shares),
+                          tx.price_per_share == null
+                            ? ""
+                            : String(tx.price_per_share),
+                          tx.fee == null ? "" : String(tx.fee),
+                          tx.tags,
+                        ]
+                          .filter(Boolean)
+                          .join(" | "),
+                      );
+                      setMenuOpenId(null);
+                      setMenuCoords(null);
+                    }}
+                    className="w-full text-left px-4 py-2.5 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center gap-3 font-medium transition-colors disabled:opacity-40"
+                  >
+                    <Copy className="w-4 h-4 text-slate-400 dark:text-slate-500" />
+                    {t("context_menu.copy_details")}
+                  </button>
+                  <button
+                    role="menuitem"
                     onClick={() => {
                       void duplicateTransaction(tx);
                       setMenuOpenId(null);
@@ -607,6 +667,7 @@ export default function TransactionRow({
                     {t("transaction.duplicate")}
                   </button>
                   <button
+                    role="menuitem"
                     onClick={() => {
                       void deleteTransaction(tx.id);
                       setMenuOpenId(null);

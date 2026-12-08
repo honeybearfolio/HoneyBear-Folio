@@ -19,6 +19,7 @@ import {
   type WidgetFilter,
 } from "./dashboard-layout";
 import DashboardWidgetFilters from "./DashboardWidgetFilters";
+import { useContextMenu } from "../../components/ui/ContextMenu";
 
 const FILTER_POPOVER_WIDTH = 352;
 const FILTER_POPOVER_GAP = 6;
@@ -109,6 +110,7 @@ export default function DashboardWidgetFrame({
   children,
 }: DashboardWidgetFrameProps) {
   const { t } = useTranslation();
+  const { openMenu, menu } = useContextMenu();
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [placement, setPlacement] = useState<FilterPopoverPlacement | null>(
     null,
@@ -156,7 +158,28 @@ export default function DashboardWidgetFrame({
   }, [filtersOpen]);
 
   return (
-    <div className="dashboard-widget-frame">
+    <div
+      className="dashboard-widget-frame"
+      tabIndex={0}
+      onContextMenu={(event) => {
+        openMenu(event, [
+          {
+            label: t("dashboard.filters"),
+            icon: SlidersHorizontal,
+            action: () => {
+              setFiltersOpen(true);
+            },
+          },
+          {
+            label: t("dashboard.remove_widget"),
+            icon: Trash2,
+            destructive: true,
+            action: onRemove,
+          },
+        ]);
+      }}
+    >
+      {menu}
       <div className="dashboard-widget-toolbar">
         <div
           role="button"

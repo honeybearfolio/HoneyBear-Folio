@@ -29,6 +29,7 @@ import {
 import { handleAsyncError, logError } from "../../utils/errors";
 import { ErrorState } from "../../components/ui/Skeleton";
 import CustomSelect from "../../components/ui/CustomSelect";
+import { useContextMenu } from "../../components/ui/ContextMenu";
 import { useToast } from "../../stores/toast";
 import {
   budgetEffectiveOn,
@@ -64,6 +65,7 @@ function shiftMonth(month: string, amount: number): string {
 
 export default function BudgetView() {
   const { t } = useTranslation();
+  const { openMenu, menu } = useContextMenu();
   const {
     currency: appCurrency,
     uiLanguage,
@@ -349,6 +351,7 @@ export default function BudgetView() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-3 p-3 md:p-4">
+      {menu}
       <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">
@@ -543,7 +546,23 @@ export default function BudgetView() {
               const spent = spendingByCategory.get(category) ?? 0;
               const ratio = limit > 0 ? (spent / limit) * 100 : 0;
               return (
-                <div key={category} className="py-4 first:pt-0 last:pb-0">
+                <div
+                  key={category}
+                  className="py-4 first:pt-0 last:pb-0"
+                  tabIndex={0}
+                  onContextMenu={(event) => {
+                    openMenu(event, [
+                      {
+                        label: t("budget.remove_category", { category }),
+                        icon: Trash2,
+                        destructive: true,
+                        action: () => {
+                          removeBudget(category);
+                        },
+                      },
+                    ]);
+                  }}
+                >
                   <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <p className="truncate font-medium text-slate-800 dark:text-slate-100">
@@ -625,6 +644,18 @@ export default function BudgetView() {
                 <div
                   key={category}
                   className="flex items-center justify-between gap-3 py-3"
+                  tabIndex={0}
+                  onContextMenu={(event) => {
+                    openMenu(event, [
+                      {
+                        label: t("budget.set_limit"),
+                        icon: Plus,
+                        action: () => {
+                          setCategoryInput(category);
+                        },
+                      },
+                    ]);
+                  }}
                 >
                   <div>
                     <p className="font-medium text-slate-700 dark:text-slate-200">

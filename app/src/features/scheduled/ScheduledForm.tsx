@@ -1,4 +1,5 @@
 import DatePicker from "react-datepicker";
+import { useEffect, useRef, useState } from "react";
 import type { Day } from "date-fns";
 import {
   Plus,
@@ -21,6 +22,7 @@ import { WEEKDAY_KEYS, type ScheduledFormState } from "../../constants/app";
 import { currencyOptions } from "./scheduled-types";
 import type { TickerSuggestion } from "./scheduled-types";
 import type { RefObject } from "react";
+import { TEXT_CONTEXT_MENU_OPEN } from "../../components/ui/contextMenuEvents";
 
 interface ScheduledFormProps {
   formRef: RefObject<HTMLDivElement | null>;
@@ -56,6 +58,22 @@ export default function ScheduledForm({
   toggleDayOfWeek,
 }: ScheduledFormProps) {
   const { t } = useTranslation();
+  const tickerInputRef = useRef<HTMLInputElement>(null);
+  const [tickerContextHidden, setTickerContextHidden] = useState(false);
+  useEffect(() => {
+    const closeSuggestions = (event: Event) => {
+      if (
+        event instanceof CustomEvent &&
+        event.detail === tickerInputRef.current
+      ) {
+        setTickerContextHidden(true);
+        setShowTickerSuggestions(false);
+      }
+    };
+    window.addEventListener(TEXT_CONTEXT_MENU_OPEN, closeSuggestions);
+    return () =>
+      window.removeEventListener(TEXT_CONTEXT_MENU_OPEN, closeSuggestions);
+  }, [setShowTickerSuggestions]);
 
   const recurrenceTypeOptions = [
     { value: "every_n", label: t("scheduled.recurrence.every_n") },
@@ -318,10 +336,12 @@ export default function ScheduledForm({
                   {t("scheduled.field.ticker")} *
                 </label>
                 <input
+                  ref={tickerInputRef}
                   type="text"
                   value={formState.ticker}
                   onChange={(e) => {
                     const val = e.target.value.toUpperCase();
+                    setTickerContextHidden(false);
                     setFormState((prev) => ({ ...prev, ticker: val }));
                     handleTickerChange(val);
                     setShowTickerSuggestions(true);
@@ -332,6 +352,13 @@ export default function ScheduledForm({
                     }, 200);
                   }}
                   onFocus={() => {
+                    setTickerContextHidden(false);
+                    if (formState.ticker.length >= 2) {
+                      setShowTickerSuggestions(true);
+                    }
+                  }}
+                  onClick={() => {
+                    setTickerContextHidden(false);
                     if (formState.ticker.length >= 2) {
                       setShowTickerSuggestions(true);
                     }
@@ -339,43 +366,45 @@ export default function ScheduledForm({
                   className="form-input"
                   placeholder="AAPL"
                 />
-                {showTickerSuggestions && tickerSuggestions.length > 0 && (
-                  <div className="absolute z-50 w-full bg-white dark:bg-slate-800 rounded-lg shadow-lg border border-slate-200 dark:border-slate-700 mt-1 max-h-60 overflow-y-auto">
-                    {tickerSuggestions.map((suggestion, index) => (
-                      <div
-                        key={index}
-                        className="px-4 py-2 hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer text-sm"
-                        onClick={() => {
-                          setFormState((prev) => ({
-                            ...prev,
-                            ticker: suggestion.symbol,
-                            ...(suggestion.currency
-                              ? { currency: suggestion.currency }
-                              : {}),
-                          }));
-                          setShowTickerSuggestions(false);
-                        }}
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="font-bold text-slate-900 dark:text-slate-100">
-                            {suggestion.symbol}
-                          </span>
-                          {suggestion.currency && (
-                            <span className="text-[0.7rem] font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-600">
-                              {suggestion.currency}
+                {showTickerSuggestions &&
+                  !tickerContextHidden &&
+                  tickerSuggestions.length > 0 && (
+                    <div className="absolute z-50 w-full bg-white dark:bg-slate-800 rounded-lg shadow-lg border border-slate-200 dark:border-slate-700 mt-1 max-h-60 overflow-y-auto">
+                      {tickerSuggestions.map((suggestion, index) => (
+                        <div
+                          key={index}
+                          className="px-4 py-2 hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer text-sm"
+                          onClick={() => {
+                            setFormState((prev) => ({
+                              ...prev,
+                              ticker: suggestion.symbol,
+                              ...(suggestion.currency
+                                ? { currency: suggestion.currency }
+                                : {}),
+                            }));
+                            setShowTickerSuggestions(false);
+                          }}
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="font-bold text-slate-900 dark:text-slate-100">
+                              {suggestion.symbol}
                             </span>
-                          )}
+                            {suggestion.currency && (
+                              <span className="text-[0.7rem] font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-600">
+                                {suggestion.currency}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                            {suggestion.shortname || suggestion.longname}
+                          </div>
+                          <div className="text-xs text-slate-400 dark:text-slate-500">
+                            {suggestion.exchange} - {suggestion.typeDisp}
+                          </div>
                         </div>
-                        <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                          {suggestion.shortname || suggestion.longname}
-                        </div>
-                        <div className="text-xs text-slate-400 dark:text-slate-500">
-                          {suggestion.exchange} - {suggestion.typeDisp}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
+                      ))}
+                    </div>
+                  )}
               </div>
               <div>
                 <label className="form-label">

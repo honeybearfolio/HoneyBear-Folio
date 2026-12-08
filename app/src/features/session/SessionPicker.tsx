@@ -10,9 +10,11 @@ import {
   X,
   Database,
   AlertTriangle,
+  Copy,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { handleAsyncError, logError } from "../../utils/errors";
+import { handleAsyncError } from "../../utils/errors";
+import { copyText, useContextMenu } from "../../components/ui/ContextMenu";
 
 interface Session {
   path: string;
@@ -50,6 +52,7 @@ function formatFileSize(bytes: number | undefined) {
 
 export default function SessionPicker({ onSessionReady }: SessionPickerProps) {
   const { t } = useTranslation();
+  const { openMenu, menu } = useContextMenu();
   const [sessions, setSessions] = useState<Session[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -144,13 +147,17 @@ export default function SessionPicker({ onSessionReady }: SessionPickerProps) {
     }
   }
 
-  async function handleRemove(e: React.MouseEvent, path: string) {
-    e.stopPropagation();
+  async function handleRemove(path: string) {
     try {
       await rust.remove_recent_session({ path });
       setSessions((prev) => prev.filter((s) => s.path !== path));
     } catch (err) {
-      logError("Failed to remove session", err);
+      handleAsyncError({
+        context: "Failed to remove session",
+        error: err,
+        setError,
+        detailFallback: t("error.operation_failed"),
+      });
     }
   }
 
@@ -171,7 +178,12 @@ export default function SessionPicker({ onSessionReady }: SessionPickerProps) {
         ),
       );
     } catch (err) {
-      logError("Failed to rename session", err);
+      handleAsyncError({
+        context: "Failed to rename session",
+        error: err,
+        setError,
+        detailFallback: t("error.operation_failed"),
+      });
     }
     setEditingPath(null);
   }
@@ -188,6 +200,7 @@ export default function SessionPicker({ onSessionReady }: SessionPickerProps) {
 
   return (
     <div className="flex items-center justify-center min-h-screen bg-slate-50 dark:bg-slate-900 p-4">
+      {menu}
       <div className="w-full max-w-lg">
         {/* Header */}
         <div className="text-center mb-8">
@@ -216,13 +229,50 @@ export default function SessionPicker({ onSessionReady }: SessionPickerProps) {
               {sessions.map((session) => (
                 <div
                   key={session.path}
+                  onContextMenu={(event) => {
+                    if (editingPath === session.path) return;
+                    openMenu(event, [
+                      {
+                        label: t("context_menu.open"),
+                        icon: FolderOpen,
+                        disabled: !session.file_exists,
+                        action: () => {
+                          void handleOpenSession(session.path);
+                        },
+                      },
+                      {
+                        label: t("account.action.rename"),
+                        icon: Pencil,
+                        disabled: !session.file_exists,
+                        action: () => {
+                          setEditingPath(session.path);
+                          setEditName(session.name);
+                        },
+                      },
+                      {
+                        label: t("context_menu.copy_path"),
+                        icon: Copy,
+                        action: () => {
+                          void copyText(session.path);
+                        },
+                      },
+                      {
+                        label: t("context_menu.remove_recent"),
+                        icon: Trash2,
+                        destructive: true,
+                        action: () => {
+                          void handleRemove(session.path);
+                        },
+                      },
+                    ]);
+                  }}
                   onClick={() => {
                     if (session.file_exists) {
                       void handleOpenSession(session.path);
                     }
                   }}
                   role="button"
-                  tabIndex={session.file_exists ? 0 : -1}
+                  tabIndex={0}
                   className={`w-full text-left p-3 rounded-xl border transition-colors group ${
                     session.file_exists
                       ? "bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:border-brand-300 dark:hover:border-brand-600 hover:bg-brand-50/50 dark:hover:bg-brand-900/10 cursor-pointer"
@@ -316,7 +366,8 @@ export default function SessionPicker({ onSessionReady }: SessionPickerProps) {
                         )}
                         <button
                           onClick={(e) => {
-                            void handleRemove(e, session.path);
+                            e.stopPropagation();
+                            void handleRemove(session.path);
                           }}
                           className="p-1.5 rounded-md text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-900/20 transition-colors"
                           title="Remove from list"

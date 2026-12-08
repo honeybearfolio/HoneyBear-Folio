@@ -348,7 +348,9 @@ describe("AccountDetails coverage", () => {
 
     const row = (await screen.findByText("Grocery Store")).closest("tr")!;
     fireEvent.contextMenu(row);
-    await user.click(await screen.findByRole("button", { name: "Duplicate" }));
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Duplicate" }),
+    );
 
     await waitFor(() => {
       const createCall = mockInvoke.mock.calls.find(
@@ -382,9 +384,7 @@ describe("AccountDetails coverage", () => {
       target: { value: "300" },
     });
 
-    await user.click(
-      screen.getByRole("button", { name: /save transaction/i }),
-    );
+    await user.click(screen.getByRole("button", { name: /save transaction/i }));
 
     await waitFor(() => {
       const createCall = mockInvoke.mock.calls.find(
@@ -418,9 +418,7 @@ describe("AccountDetails coverage", () => {
       target: { value: "12" },
     });
 
-    await user.click(
-      screen.getByRole("button", { name: /save transaction/i }),
-    );
+    await user.click(screen.getByRole("button", { name: /save transaction/i }));
 
     await waitFor(() => {
       const createCall = mockInvoke.mock.calls.find(
@@ -614,7 +612,9 @@ describe("AccountDetails coverage", () => {
 
     const row = (await screen.findByText("AAPL")).closest("tr")!;
     fireEvent.contextMenu(row);
-    await user.click(await screen.findByRole("button", { name: "Duplicate" }));
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Duplicate" }),
+    );
 
     await waitFor(() => {
       const createCall = mockInvoke.mock.calls.find(
