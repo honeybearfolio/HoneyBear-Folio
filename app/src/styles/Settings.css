@@ -94,45 +94,31 @@
     vertical-align: middle;
   }
 
-  /* Custom tooltips for help icons */
-  .label-with-help .help-wrapper {
-    position: relative;
-  }
-
-  .label-with-help .help-wrapper[data-tooltip]::after {
-    content: attr(data-tooltip);
+  .settings-tooltip {
     position: fixed;
-    top: var(--tooltip-top, 0);
-    left: var(--tooltip-left, 0);
-    transform: translateX(-50%) translateY(-100%);
-    background-color: rgba(15, 23, 42, 0.95);
-    color: #fff;
-    padding: 0.25rem 0.25rem;
-    border-radius: 0.35rem;
-    font-size: 0.75rem;
-    line-height: 0.9rem;
-    text-align: center;
-    white-space: normal;
-    max-width: 18rem;
-    width: max-content;
     z-index: 10003;
-    box-shadow:
-      0 10px 15px -3px rgba(0, 0, 0, 0.1),
-      0 4px 6px -2px rgba(0, 0, 0, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    opacity: 0;
+    @apply rounded-lg border border-slate-200 bg-white text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100;
+    padding: 0.625rem 0.75rem 0.625rem 0.875rem;
+    font-size: 0.8125rem;
+    line-height: 1.3;
+    text-align: left;
+    overflow-wrap: anywhere;
+    max-width: min(20rem, calc(100vw - 1.5rem));
+    width: max-content;
     pointer-events: none;
-    transition: opacity 0.08s ease-in;
+    box-shadow:
+      0 12px 30px rgb(15 23 42 / 0.14),
+      0 3px 8px rgb(15 23 42 / 0.08);
+    animation: settings-tooltip-enter 120ms ease-out both;
   }
 
-  .label-with-help
-    .help-wrapper[data-tooltip][data-tooltip-visible="true"]::after {
-    opacity: 1;
-  }
-
-  :root .label-with-help .help-wrapper[data-tooltip]::after {
-    background-color: rgba(15, 23, 42, 0.95);
-    color: #fff;
+  @keyframes settings-tooltip-enter {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
   }
 
   /* Font-size slider cursor */
@@ -147,12 +133,6 @@
   }
   .settings-slider input[type="range"]::-ms-thumb {
     cursor: pointer;
-  }
-
-  .dark .label-with-help .help-wrapper[data-tooltip]::after,
-  :root.dark .label-with-help .help-wrapper[data-tooltip]::after {
-    background-color: rgba(15, 23, 42, 0.95);
-    color: #fff;
   }
 
   /* About section styles */
