@@ -10,7 +10,7 @@ import type { ChartOptions, ChartData, ScriptableContext } from "chart.js";
 import { SankeyController, Flow } from "chartjs-chart-sankey";
 import { Chart } from "react-chartjs-2";
 import { useFormatNumber } from "../../utils/format";
-import { createChartTooltipLabel } from "../../utils/chartTooltip";
+import { createSankeyTooltipLabel } from "../../utils/chartTooltip";
 import { useTranslation } from "react-i18next";
 import useIsDark from "../../hooks/useIsDark";
 import useChartColors from "../../hooks/useChartColors";
@@ -274,10 +274,14 @@ export default function SankeyDiagram({
         {
           label: t("dashboard.cash_flow"),
           data: flows,
-          colorFrom: (c: ScriptableContext<"sankey">) =>
-            getColor(c.dataset.data[c.dataIndex]!.from),
-          colorTo: (c: ScriptableContext<"sankey">) =>
-            getColor(c.dataset.data[c.dataIndex]!.to),
+          colorFrom: (c: ScriptableContext<"sankey">) => {
+            const item = c.dataset.data[c.dataIndex];
+            return item ? getColor(item.from) : chartColors.secondary;
+          },
+          colorTo: (c: ScriptableContext<"sankey">) => {
+            const item = c.dataset.data[c.dataIndex];
+            return item ? getColor(item.to) : chartColors.secondary;
+          },
           colorMode: "gradient",
           labels: labels,
           priority: priorityMap,
@@ -329,27 +333,7 @@ export default function SankeyDiagram({
           size: 12,
         },
         callbacks: {
-          label: createChartTooltipLabel(formatNumber, {
-            getValue: (context) => {
-              const item = context.raw as { flow: number };
-              return Number.isFinite(item.flow) ? item.flow : undefined;
-            },
-            formatLabel: (context, formatted) => {
-              const item = context.raw as {
-                from: string;
-                to: string;
-                flow: number;
-              };
-              const ds = context.chart.data
-                .datasets[0] as (typeof context.chart.data.datasets)[0] & {
-                labels?: Record<string, string>;
-              };
-              const labels = ds.labels ?? {};
-              const fromLabel = labels[item.from] || item.from;
-              const toLabel = labels[item.to] || item.to;
-              return `${fromLabel} -> ${toLabel}: ${formatted}`;
-            },
-          }),
+          label: createSankeyTooltipLabel(formatNumber),
         },
       },
     },
