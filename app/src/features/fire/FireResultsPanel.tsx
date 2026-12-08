@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useFormatNumber } from "../../utils/format";
 import MaskedNumber from "../../components/ui/MaskedNumber";
 import useChartColors from "../../hooks/useChartColors";
+import { scaledFontPx } from "../../utils/font-scale";
 import type { ChartData } from "chart.js";
 import type { MonteCarloResult } from "./fire-types";
 
@@ -149,6 +150,7 @@ export default function FireResultsPanel({
                   position: "top",
                   labels: {
                     color: chartColors.text,
+                    font: { family: "Inter", size: scaledFontPx(12) },
                     filter: (item) => {
                       const hiddenLabels = [
                         t("fire.percentile_10"),
@@ -187,6 +189,7 @@ export default function FireResultsPanel({
                   },
                   ticks: {
                     color: chartColors.text,
+                    font: { family: "Inter", size: scaledFontPx(11) },
                     callback: function (value) {
                       const num = Number(value);
                       if (Number.isNaN(num)) return value;
@@ -202,6 +205,7 @@ export default function FireResultsPanel({
                   },
                   ticks: {
                     color: chartColors.text,
+                    font: { family: "Inter", size: scaledFontPx(11) },
                     maxTicksLimit: 10,
                   },
                 },

@@ -281,7 +281,7 @@ export default function DashboardWidgetContent({
                       }}
                     />
                   </div>
-                  <p className="mt-1 text-[10px] text-slate-500">
+                  <p className="mt-1 text-[0.7rem] text-slate-500">
                     {t(`goals.status.${goal.status}`)} ·{" "}
                     {shared.formatNumber(goal.current, {
                       style: "currency",

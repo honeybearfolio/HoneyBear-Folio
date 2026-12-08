@@ -8,8 +8,8 @@
   /* Place toasts above modals/windows but below transient popovers (datepicker uses very high z-index) */
   z-index: 10005;
   pointer-events: none;
-  /* Ensure toasts don't scale with font-size setting */
-  font-size: 12.5px;
+  /* Match the root so inherited text follows the font-size setting */
+  font-size: 1rem;
 }
 
 .toast {

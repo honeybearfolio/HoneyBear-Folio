@@ -55,7 +55,7 @@ function StepIndicator({ steps, current }: StepIndicatorProps) {
                 {done ? <Check className="w-3.5 h-3.5" /> : i + 1}
               </div>
               <span
-                className={`text-[10px] font-medium transition-colors duration-300 ${
+                className={`text-[0.7rem] font-medium transition-colors duration-300 ${
                   done || active
                     ? "text-brand-600 dark:text-brand-400"
                     : "text-slate-400 dark:text-slate-500"

@@ -294,7 +294,7 @@ export default function TransactionRow({
                   })()}
                   {typeof editForm.currency === "string" &&
                     editForm.currency !== appCurrency && (
-                      <span className="text-[10px] text-slate-400 dark:text-slate-500 font-normal">
+                      <span className="text-[0.7rem] text-slate-400 dark:text-slate-500 font-normal">
                         {editForm.currency}
                       </span>
                     )}

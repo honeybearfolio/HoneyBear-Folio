@@ -32,7 +32,7 @@ export default function MaskedNumber({
         <span aria-live="polite">{peeking ? realValue : formattedValue}</span>
         <button
           type="button"
-          className="ml-1 inline-flex items-center justify-center w-4 h-4 text-[10px] rounded opacity-40 hover:opacity-100 focus:opacity-100 transition-opacity"
+          className="ml-1 inline-flex items-center justify-center w-4 h-4 text-[0.7rem] rounded opacity-40 hover:opacity-100 focus:opacity-100 transition-opacity"
           aria-label={peeking ? t("a11y.hide_value") : t("a11y.show_value")}
           onMouseDown={() => {
             setPeeking(true);

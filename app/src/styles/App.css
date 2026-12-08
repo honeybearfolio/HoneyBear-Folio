@@ -15,16 +15,16 @@
     "Open Sans",
     "Helvetica Neue",
     sans-serif;
-  /* Global font size multiplier - default 0.9 (90% of the compact root) */
-  --hb-font-size: 0.9;
+  /* Global font size multiplier. 1 is 100% and the default. */
+  --hb-font-size: 1;
 }
 
 /*
- * Compact root. Tailwind sizes are rem-based, so this shrinks type,
- * padding, gaps, and icons together (~22% vs the 16px browser default).
+ * Compact root, a step above the previous 12.5px. Rem sizes follow the
+ * settings slider because the multiplier lives on the root.
  */
 html {
-  font-size: 12.5px;
+  font-size: calc(13.5px * var(--hb-font-size));
 }
 
 @layer base {
@@ -32,10 +32,10 @@ html {
     @apply bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-50 antialiased;
   }
 
-  /* Apply font-size scaling only to specific components (not modals) */
+  /* Match the root so inherited text tracks the font-size setting. */
   .sidebar-container,
   main {
-    font-size: calc(13px * var(--hb-font-size));
+    font-size: calc(13.5px * var(--hb-font-size));
   }
 
   /* Custom Scrollbar - Modern Styling */

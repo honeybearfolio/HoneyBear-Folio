@@ -148,7 +148,7 @@
   }
 
   .sidebar-version {
-    @apply text-[10px] text-slate-600 text-center font-medium tracking-wide uppercase;
+    @apply text-[0.7rem] text-slate-600 text-center font-medium tracking-wide uppercase;
   }
 
   /*

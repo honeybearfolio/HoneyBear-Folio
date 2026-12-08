@@ -100,7 +100,7 @@ export default function ScheduledTable({
               <td className="px-4 py-2.5 text-sm font-medium text-slate-800 dark:text-slate-200">
                 <div className="flex items-center gap-1.5">
                   {sched.transaction_type === "investment" && (
-                    <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-violet-100 dark:bg-violet-900/30 text-violet-700 dark:text-violet-300">
+                    <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[0.7rem] font-bold bg-violet-100 dark:bg-violet-900/30 text-violet-700 dark:text-violet-300">
                       <TrendingUp size={10} className="mr-0.5" />
                       {sched.ticker}
                     </span>

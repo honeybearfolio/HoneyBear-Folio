@@ -185,7 +185,7 @@ function SuggestionItem({
           {suggestion.symbol}
         </span>
         {suggestion.currency && (
-          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-600">
+          <span className="text-[0.7rem] font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-600">
             {suggestion.currency}
           </span>
         )}

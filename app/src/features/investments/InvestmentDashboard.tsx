@@ -3,6 +3,7 @@ import { loadAllTransactions, rust } from "../../api/tauri-client";
 import { RefreshCw } from "lucide-react";
 import { useFormatNumber } from "../../utils/format";
 import { createDoughnutSliceTooltipLabel } from "../../utils/chartTooltip";
+import { readFontScale, scaledFontPx } from "../../utils/font-scale";
 import MaskedNumber from "../../components/ui/MaskedNumber";
 import { ErrorState } from "../../components/ui/Skeleton";
 import { handleAsyncError } from "../../utils/errors";
@@ -154,7 +155,7 @@ export default function InvestmentDashboard() {
             color: chartColors.text,
             font: {
               family: "Inter",
-              size: 12,
+              size: scaledFontPx(12),
             },
           },
         },
@@ -167,8 +168,8 @@ export default function InvestmentDashboard() {
           bodyColor: chartColors.tooltipText,
           padding: 12,
           cornerRadius: 8,
-          titleFont: { family: "Inter", size: 13 },
-          bodyFont: { family: "Inter", size: 12 },
+          titleFont: { family: "Inter", size: scaledFontPx(13) },
+          bodyFont: { family: "Inter", size: scaledFontPx(12) },
           callbacks: {
             label: createDoughnutSliceTooltipLabel(formatNumber),
             labelColor: function (context: TooltipItem<"doughnut">) {
@@ -202,7 +203,7 @@ export default function InvestmentDashboard() {
         },
       },
     }),
-    [formatNumber, chartColors],
+    [formatNumber, chartColors, readFontScale()],
   );
 
   return (
