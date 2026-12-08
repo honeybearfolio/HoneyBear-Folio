@@ -230,7 +230,12 @@ export default function BudgetView() {
   );
   const totalSpent = spending.reduce((total, item) => total + item.amount, 0);
   const remaining = totalBudget - totalSpent;
-  const progress = totalBudget > 0 ? (totalSpent / totalBudget) * 100 : 0;
+  const progress =
+    totalBudget > 0
+      ? (totalSpent / totalBudget) * 100
+      : totalSpent > 0
+        ? 100
+        : 0;
 
   async function persistRevision(
     nextLimits: BudgetLimits,
@@ -430,7 +435,7 @@ export default function BudgetView() {
             aria-valuemax={100}
           >
             <div
-              className={`h-full rounded-full transition-all ${progress > 100 ? "bg-rose-500" : "bg-brand-500"}`}
+              className={`h-full rounded-full transition-all ${progress > 100 || (totalBudget === 0 && totalSpent > 0) ? "bg-rose-500" : "bg-brand-500"}`}
               style={{ width: `${String(Math.min(progress, 100))}%` }}
             />
           </div>
