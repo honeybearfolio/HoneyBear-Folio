@@ -14,6 +14,7 @@ import { buildExpensesByCategoryFromSeries } from "./dashboard-expenses-chart";
 import { buildIncomeVsExpensesFromSeries } from "./dashboard-income-expenses-chart";
 import { buildNetWorthChartFromSeries } from "./dashboard-networth-chart";
 import type { DashboardChartSeries } from "./dashboard-series";
+import { readFontScale } from "../../utils/font-scale";
 
 interface UseDashboardChartsArgs {
   series: DashboardChartSeries | null;
@@ -42,6 +43,7 @@ export function useDashboardCharts({
   totalLiabilitiesValue,
   t,
 }: UseDashboardChartsArgs) {
+  const fontScale = readFontScale();
   const chartData = useMemo(
     () =>
       buildNetWorthChartFromSeries({
@@ -91,17 +93,17 @@ export function useDashboardCharts({
 
   const doughnutOptions = useMemo<ChartOptions<"doughnut">>(
     () => createDoughnutChartOptions(isDark, formatNumber, chartColors),
-    [isDark, formatNumber, chartColors],
+    [isDark, formatNumber, chartColors, fontScale],
   );
 
   const expensesOptions = useMemo<ChartOptions<"doughnut">>(
     () => createExpensesDoughnutChartOptions(isDark, formatNumber, chartColors),
-    [isDark, formatNumber, chartColors],
+    [isDark, formatNumber, chartColors, fontScale],
   );
 
   const barOptions = useMemo<ChartOptions<"bar">>(
     () => createBarChartOptions(formatNumber, chartColors),
-    [formatNumber, chartColors],
+    [formatNumber, chartColors, fontScale],
   );
 
   const lineOptions = useMemo<ChartOptions<"line">>(
@@ -111,7 +113,7 @@ export function useDashboardCharts({
         chartColors,
         t("dashboard.datasets.assets_liabilities_net"),
       ),
-    [formatNumber, chartColors, t],
+    [formatNumber, chartColors, t, fontScale],
   );
 
   return {

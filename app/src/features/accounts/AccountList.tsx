@@ -311,7 +311,7 @@ export default function AccountList({
                     />
                   </span>
                   {hasInvestments && (
-                    <span className="text-[10px] opacity-80">
+                    <span className="text-[0.7rem] opacity-80">
                       <MaskedNumber
                         value={cashBalance}
                         options={{

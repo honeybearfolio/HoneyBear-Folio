@@ -18,6 +18,7 @@ import {
   createDoughnutSliceTooltipLabel,
   type ChartFormatNumber,
 } from "../../utils/chartTooltip";
+import { scaledFontPx } from "../../utils/font-scale";
 
 let chartJsRegistered = false;
 
@@ -46,7 +47,7 @@ function doughnutLegendLabels(isDark: boolean) {
     color: isDark ? "rgb(148, 163, 184)" : "rgb(100, 116, 139)",
     font: {
       family: "Inter",
-      size: 12,
+      size: scaledFontPx(12),
     },
   };
 }
@@ -58,8 +59,8 @@ function baseTooltipStyle(chartColors: ChartColors) {
     bodyColor: chartColors.tooltipText,
     padding: 12,
     cornerRadius: 8,
-    titleFont: { family: "Inter", size: 13 },
-    bodyFont: { family: "Inter", size: 12 },
+    titleFont: { family: "Inter", size: scaledFontPx(13) },
+    bodyFont: { family: "Inter", size: scaledFontPx(12) },
   };
 }
 
@@ -177,7 +178,7 @@ export function createBarChartOptions(
           color: chartColors.text,
           font: {
             family: "Inter",
-            size: 12,
+            size: scaledFontPx(12),
           },
         },
       },
@@ -200,7 +201,7 @@ export function createBarChartOptions(
         ticks: {
           font: {
             family: "Inter",
-            size: 11,
+            size: scaledFontPx(11),
           },
           color: chartColors.text,
           padding: 10,
@@ -221,7 +222,7 @@ export function createBarChartOptions(
         ticks: {
           font: {
             family: "Inter",
-            size: 11,
+            size: scaledFontPx(11),
           },
           color: chartColors.text,
         },
@@ -306,7 +307,7 @@ export function createLineChartOptions(
         ticks: {
           font: {
             family: "Inter",
-            size: 11,
+            size: scaledFontPx(11),
           },
           color: chartColors.text,
           padding: 10,
@@ -327,7 +328,7 @@ export function createLineChartOptions(
         ticks: {
           font: {
             family: "Inter",
-            size: 11,
+            size: scaledFontPx(11),
           },
           color: chartColors.text,
           maxRotation: 0,

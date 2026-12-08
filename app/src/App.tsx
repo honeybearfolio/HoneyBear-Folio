@@ -69,6 +69,10 @@ function ViewFallback() {
 }
 
 function App() {
+  useState(() => {
+    applyStoredFontSize();
+    return null;
+  });
   const { t } = useTranslation();
   // Session management — "picking" shows the session picker, "active" shows the main app
   const [sessionState, setSessionState] = useState<
@@ -203,6 +207,21 @@ function toGlobalError(value: unknown, fallback: string): string | Error {
   if (value instanceof Error) return value;
   if (typeof value === "string" && value.trim().length > 0) return value;
   return fallback;
+}
+
+function applyStoredFontSize(): void {
+  try {
+    const stored = localStorage.getItem(STORAGE_KEYS.FONT_SIZE);
+    const parsed = stored ? parseFloat(stored) : APP_DEFAULTS.FONT_SIZE;
+    const fontSize =
+      Number.isFinite(parsed) && parsed > 0 ? parsed : APP_DEFAULTS.FONT_SIZE;
+    document.documentElement.style.setProperty(
+      "--hb-font-size",
+      String(fontSize),
+    );
+  } catch (e) {
+    console.debug("Failed to apply font size:", e);
+  }
 }
 
 function MainApp({ activeSession, onSwitchSession }: MainAppProps) {
@@ -428,19 +447,6 @@ function MainApp({ activeSession, onSwitchSession }: MainAppProps) {
     } catch (e) {
       // sessionStorage may be unavailable in some environments; ignore errors
       console.debug("Could not clear fireCalculatorState on startup:", e);
-    }
-  }, []);
-
-  useEffect(() => {
-    try {
-      const stored = localStorage.getItem(STORAGE_KEYS.FONT_SIZE);
-      const fontSize = stored ? parseFloat(stored) : APP_DEFAULTS.FONT_SIZE;
-      document.documentElement.style.setProperty(
-        "--hb-font-size",
-        String(fontSize),
-      );
-    } catch (e) {
-      console.debug("Failed to apply font size:", e);
     }
   }, []);
 

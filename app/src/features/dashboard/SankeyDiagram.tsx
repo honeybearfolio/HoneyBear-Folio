@@ -11,6 +11,7 @@ import { SankeyController, Flow } from "chartjs-chart-sankey";
 import { Chart } from "react-chartjs-2";
 import { useFormatNumber } from "../../utils/format";
 import { createSankeyTooltipLabel } from "../../utils/chartTooltip";
+import { readFontScale, scaledFontPx } from "../../utils/font-scale";
 import { useTranslation } from "react-i18next";
 import useIsDark from "../../hooks/useIsDark";
 import useChartColors from "../../hooks/useChartColors";
@@ -292,7 +293,7 @@ export default function SankeyDiagram({
           color: isDark ? "#ffffff" : chartColors.text,
           font: {
             family: "Inter",
-            size: 12,
+            size: scaledFontPx(12),
             weight: "500",
           },
         },
@@ -309,6 +310,7 @@ export default function SankeyDiagram({
     isDark,
     chartColors,
     t,
+    readFontScale(),
   ]);
 
   const options: ChartOptions<"sankey"> = {
@@ -326,11 +328,11 @@ export default function SankeyDiagram({
         cornerRadius: 8,
         titleFont: {
           family: "Inter",
-          size: 13,
+          size: scaledFontPx(13),
         },
         bodyFont: {
           family: "Inter",
-          size: 12,
+          size: scaledFontPx(12),
         },
         callbacks: {
           label: createSankeyTooltipLabel(formatNumber),
