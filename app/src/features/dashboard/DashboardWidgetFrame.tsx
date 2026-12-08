@@ -1,4 +1,11 @@
-import { useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { createPortal } from "react-dom";
 import { GripVertical, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Account } from "../../api/types";
@@ -12,6 +19,69 @@ import {
   type WidgetFilter,
 } from "./dashboard-layout";
 import DashboardWidgetFilters from "./DashboardWidgetFilters";
+
+const FILTER_POPOVER_WIDTH = 352;
+const FILTER_POPOVER_GAP = 6;
+const FILTER_POPOVER_MARGIN = 8;
+
+interface FilterPopoverPlacement {
+  left: number;
+  width: number;
+  maxHeight: number;
+  top?: number;
+  bottom?: number;
+}
+
+function placeFilterPopover(anchor: HTMLElement): FilterPopoverPlacement {
+  const rect = anchor.getBoundingClientRect();
+  const width = Math.min(
+    FILTER_POPOVER_WIDTH,
+    window.innerWidth - FILTER_POPOVER_MARGIN * 2,
+  );
+  let left = rect.left;
+  if (left + width > window.innerWidth - FILTER_POPOVER_MARGIN) {
+    left = window.innerWidth - FILTER_POPOVER_MARGIN - width;
+  }
+  if (left < FILTER_POPOVER_MARGIN) left = FILTER_POPOVER_MARGIN;
+
+  const spaceBelow =
+    window.innerHeight -
+    rect.bottom -
+    FILTER_POPOVER_GAP -
+    FILTER_POPOVER_MARGIN;
+  const spaceAbove = rect.top - FILTER_POPOVER_GAP - FILTER_POPOVER_MARGIN;
+  const openUp = spaceBelow < 240 && spaceAbove > spaceBelow;
+  const maxHeight = Math.min(
+    480,
+    Math.max(0, openUp ? spaceAbove : spaceBelow),
+  );
+
+  if (openUp) {
+    return {
+      left,
+      width,
+      maxHeight,
+      bottom: window.innerHeight - rect.top + FILTER_POPOVER_GAP,
+    };
+  }
+  return {
+    left,
+    width,
+    maxHeight,
+    top: rect.bottom + FILTER_POPOVER_GAP,
+  };
+}
+
+function isPopoverExemptTarget(target: EventTarget | null) {
+  if (!(target instanceof Element)) return false;
+  return Boolean(
+    target.closest(".dashboard-filter-popover") ||
+    target.closest(".custom-select-portal") ||
+    target.closest("#datepicker-portal") ||
+    target.closest(".react-datepicker") ||
+    target.closest(".react-datepicker-popper"),
+  );
+}
 
 interface DashboardWidgetFrameProps {
   widget: DashboardWidgetInstance;
@@ -40,8 +110,50 @@ export default function DashboardWidgetFrame({
 }: DashboardWidgetFrameProps) {
   const { t } = useTranslation();
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [placement, setPlacement] = useState<FilterPopoverPlacement | null>(
+    null,
+  );
+  const filtersButtonRef = useRef<HTMLButtonElement>(null);
   const title = t(WIDGET_TITLE_KEYS[widget.type]);
   const min = minWidgetSize(widget.type);
+  const hasCustomSettings =
+    widget.timeRange !== null || widget.filters.length > 0;
+
+  useLayoutEffect(() => {
+    if (!filtersOpen) return;
+    const anchor = filtersButtonRef.current;
+    if (!anchor) return;
+    const place = () => {
+      setPlacement(placeFilterPopover(anchor));
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [filtersOpen, widget.x, widget.y, widget.w, widget.h]);
+
+  useEffect(() => {
+    if (!filtersOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (filtersButtonRef.current?.contains(event.target as Node)) return;
+      if (isPopoverExemptTarget(event.target)) return;
+      setFiltersOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setFiltersOpen(false);
+      filtersButtonRef.current?.focus();
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [filtersOpen]);
 
   return (
     <div className="dashboard-widget-frame">
@@ -100,15 +212,24 @@ export default function DashboardWidgetFrame({
           <GripVertical className="w-4 h-4" aria-hidden="true" />
         </div>
         <button
+          ref={filtersButtonRef}
           type="button"
-          className="dashboard-widget-icon-button"
+          className={`dashboard-widget-icon-button${
+            filtersOpen || hasCustomSettings
+              ? " dashboard-widget-icon-button-active"
+              : ""
+          }`}
           aria-pressed={filtersOpen}
+          aria-expanded={filtersOpen}
           aria-label={`${t("dashboard.filters")} ${title}`}
           onClick={() => {
             setFiltersOpen((open) => !open);
           }}
         >
           <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
+          {hasCustomSettings && (
+            <span className="dashboard-widget-filter-dot" aria-hidden="true" />
+          )}
         </button>
         <button
           type="button"
@@ -119,18 +240,36 @@ export default function DashboardWidgetFrame({
           <Trash2 className="w-4 h-4" aria-hidden="true" />
         </button>
       </div>
-      {filtersOpen ? (
-        <DashboardWidgetFilters
-          widget={widget}
-          accounts={accounts}
-          onChangeFilters={onChangeFilters}
-          onChangeRange={onChangeRange}
-        />
-      ) : (
-        <div className="dashboard-widget-fill dashboard-widget-editing">
-          {children}
-        </div>
-      )}
+      <div className="dashboard-widget-fill dashboard-widget-editing">
+        {children}
+      </div>
+      {filtersOpen &&
+        placement &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-label={`${t("dashboard.filters")} ${title}`}
+            className="dashboard-filter-popover"
+            style={{
+              left: placement.left,
+              width: placement.width,
+              maxHeight: placement.maxHeight,
+              top: placement.top,
+              bottom: placement.bottom,
+            }}
+          >
+            <div className="dashboard-filter-popover-header">
+              <span className="dashboard-filter-popover-title">{title}</span>
+            </div>
+            <DashboardWidgetFilters
+              widget={widget}
+              accounts={accounts}
+              onChangeFilters={onChangeFilters}
+              onChangeRange={onChangeRange}
+            />
+          </div>,
+          document.body,
+        )}
       <button
         type="button"
         className="dashboard-resize-handle"
