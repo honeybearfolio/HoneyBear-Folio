@@ -3,6 +3,7 @@ import type { TooltipItem } from "chart.js";
 import {
   createChartTooltipLabel,
   createDoughnutSliceTooltipLabel,
+  createSankeyTooltipLabel,
   defaultChartTooltipLabelCallback,
   extractDoughnutTooltipValue,
   extractTooltipNumericValue,
@@ -118,5 +119,58 @@ describe("chartTooltip", () => {
     } as unknown as TooltipItem<"sankey">);
 
     expect(result).toBe("Income -> Rent: $1200.00");
+  });
+
+  it("createSankeyTooltipLabel formats flows using dataset labels", () => {
+    const callback = createSankeyTooltipLabel(mockFormatNumber);
+    const result = callback({
+      raw: { from: "inc:Salary", to: "sys:budget", flow: 2500 },
+      dataset: {
+        data: [],
+        labels: { "inc:Salary": "Salary", "sys:budget": "Budget" },
+      },
+      dataIndex: 0,
+      label: "",
+    } as unknown as TooltipItem<"sankey">);
+
+    expect(result).toBe("Salary -> Budget: $2500.00");
+  });
+
+  it("createSankeyTooltipLabel formats node hovers when raw is missing", () => {
+    const callback = createSankeyTooltipLabel(mockFormatNumber);
+    const result = callback({
+      raw: undefined,
+      label: "Budget",
+      element: { node: { key: "sys:budget", in: 800, out: 800 } },
+      dataset: { data: [{ from: "a", to: "b", flow: 1 }] },
+      dataIndex: 1,
+    } as unknown as TooltipItem<"sankey">);
+
+    expect(result).toBe("Budget: $800.00");
+  });
+
+  it("createSankeyTooltipLabel formats unequal node inflow and outflow", () => {
+    const callback = createSankeyTooltipLabel(mockFormatNumber);
+    const result = callback({
+      raw: undefined,
+      label: "Budget",
+      element: { node: { key: "sys:budget", in: 100, out: 40 } },
+      dataset: { data: [] },
+      dataIndex: 3,
+    } as unknown as TooltipItem<"sankey">);
+
+    expect(result).toBe("Budget: $100.00 in, $40.00 out");
+  });
+
+  it("createSankeyTooltipLabel does not throw when the hit has no flow or node", () => {
+    const callback = createSankeyTooltipLabel(mockFormatNumber);
+    expect(() =>
+      callback({
+        raw: undefined,
+        label: "",
+        dataset: { data: [] },
+        dataIndex: 0,
+      } as unknown as TooltipItem<"sankey">),
+    ).not.toThrow();
   });
 });

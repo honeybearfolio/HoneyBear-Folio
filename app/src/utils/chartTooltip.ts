@@ -93,6 +93,90 @@ export function createDoughnutSliceTooltipLabel(
   };
 }
 
+type SankeyFlow = { from?: unknown; to?: unknown; flow?: unknown };
+
+function readSankeyFlow(
+  raw: unknown,
+): { from: string; to: string; flow: number } | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const { from, to, flow } = raw as SankeyFlow;
+  if (
+    typeof from !== "string" ||
+    typeof to !== "string" ||
+    typeof flow !== "number" ||
+    !Number.isFinite(flow)
+  ) {
+    return undefined;
+  }
+  return { from, to, flow };
+}
+
+function readSankeyNode(
+  element: unknown,
+): { inflow: number; outflow: number } | undefined {
+  if (!element || typeof element !== "object" || !("node" in element)) {
+    return undefined;
+  }
+  const node = (element as { node?: { in?: unknown; out?: unknown } | null })
+    .node;
+  if (!node || typeof node !== "object") return undefined;
+  const inflow = Number(node.in ?? 0);
+  const outflow = Number(node.out ?? 0);
+  if (!Number.isFinite(inflow) || !Number.isFinite(outflow)) return undefined;
+  return { inflow, outflow };
+}
+
+function readDatasetLabels(dataset: {
+  labels?: unknown;
+}): Record<string, string> {
+  const labels = dataset.labels;
+  if (!labels || typeof labels !== "object" || Array.isArray(labels)) return {};
+  return labels as Record<string, string>;
+}
+
+/**
+ * Sankey tooltips cover both flows and nodes. Node hits use an index past the
+ * flow dataset, so `raw` is missing. Reading `raw.flow` throws and crashes the view.
+ */
+export function createSankeyTooltipLabel(
+  formatNumber: ChartFormatNumber,
+): (ctx: TooltipItem<ChartType>) => string {
+  return function (ctx) {
+    const flow = readSankeyFlow(ctx.raw);
+    if (flow) {
+      const labels = readDatasetLabels(
+        ctx.dataset as { labels?: Record<string, string> },
+      );
+      const fromLabel = labels[flow.from] || flow.from;
+      const toLabel = labels[flow.to] || flow.to;
+      const formatted = formatChartTooltipCurrency(formatNumber, flow.flow);
+      return `${fromLabel} -> ${toLabel}: ${formatted}`;
+    }
+
+    const node = readSankeyNode(ctx.element);
+    const label = typeof ctx.label === "string" ? ctx.label : "";
+    if (node) {
+      const { inflow, outflow } = node;
+      if (inflow !== 0 && outflow !== 0 && inflow !== outflow) {
+        const inbound = formatChartTooltipCurrency(formatNumber, inflow);
+        const outbound = formatChartTooltipCurrency(formatNumber, outflow);
+        const body = `${inbound} in, ${outbound} out`;
+        return label ? `${label}: ${body}` : body;
+      }
+      const formatted = formatChartTooltipCurrency(
+        formatNumber,
+        inflow || outflow,
+      );
+      return label ? `${label}: ${formatted}` : formatted;
+    }
+
+    const numeric = extractTooltipNumericValue(ctx);
+    if (numeric === undefined) return label;
+    const formatted = formatChartTooltipCurrency(formatNumber, numeric);
+    return label ? `${label}: ${formatted}` : formatted;
+  };
+}
+
 export function createChartTooltipLabel(
   formatNumber: ChartFormatNumber,
   options: {
