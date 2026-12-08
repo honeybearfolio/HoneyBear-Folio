@@ -140,6 +140,7 @@ export function createExpensesDoughnutChartOptions(
     borderRadius: 4,
     plugins: {
       legend: {
+        display: true,
         position: "right" as const,
         labels: doughnutLegendLabels(isDark),
       },
@@ -225,8 +226,13 @@ export function createBarChartOptions(
             size: scaledFontPx(11),
           },
           color: chartColors.text,
+          autoSkip: true,
+          maxTicksLimit: 8,
         },
       },
+    },
+    layout: {
+      padding: { left: 12, right: 16 },
     },
   } as ChartOptions<"bar">;
 }

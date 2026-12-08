@@ -4,7 +4,7 @@ import BudgetView from "../../../features/budget/BudgetView";
 import { ORIGINAL_BUDGET_START } from "../../../features/budget/budget-data";
 import { useNumberFormatStore } from "../../../stores/number-format";
 import { usePortfolioPreferences } from "../../../stores/portfolio-preferences";
-import { rust } from "../../../api/tauri-client";
+import { loadAllTransactions, rust } from "../../../api/tauri-client";
 
 vi.mock("../../../components/ui/CustomSelect", () => ({
   default: ({
@@ -80,6 +80,7 @@ vi.mock("../../../api/tauri-client", () => ({
 describe("BudgetView", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(loadAllTransactions).mockResolvedValue([]);
     localStorage.clear();
     usePortfolioPreferences.setState({ path: "/test.db", values: {} });
     useNumberFormatStore.setState({
@@ -97,6 +98,26 @@ describe("BudgetView", () => {
       year: "numeric",
     }).format(new Date());
     expect(await screen.findByText(expectedMonth)).toBeInTheDocument();
+  });
+
+  it("shows over-budget progress when spending exists without budget limits", async () => {
+    const now = new Date();
+    vi.mocked(loadAllTransactions).mockResolvedValue([
+      {
+        id: 1,
+        account_id: 1,
+        date: `${String(now.getFullYear())}-${String(now.getMonth() + 1).padStart(2, "0")}-05`,
+        payee: "Rent",
+        category: "Rent",
+        amount: -1210.9,
+      },
+    ]);
+    render(<BudgetView />);
+
+    expect(await screen.findByText("100%")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar").firstElementChild).toHaveClass(
+      "bg-rose-500",
+    );
   });
 
   it("offers existing categories and saves the selected budget", async () => {

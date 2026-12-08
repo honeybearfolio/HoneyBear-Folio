@@ -55,6 +55,7 @@ describe("dashboard-chart-config", () => {
     );
     const label = options.plugins?.tooltip?.callbacks?.label;
     expect(label).toBeTypeOf("function");
+    expect(options.plugins?.legend?.display).toBe(true);
   });
 
   it("createBarChartOptions formats y-axis ticks as currency", () => {
@@ -63,6 +64,8 @@ describe("dashboard-chart-config", () => {
       value: string | number,
     ) => string | number;
     expect(callback(1000)).toBe("$1000");
+    expect(options.layout?.padding).toEqual({ left: 12, right: 16 });
+    expect(options.scales?.x?.ticks?.maxTicksLimit).toBe(8);
   });
 
   it("createLineChartOptions hides legend and wires tooltip callback", () => {

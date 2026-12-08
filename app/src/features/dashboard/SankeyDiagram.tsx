@@ -293,7 +293,7 @@ export default function SankeyDiagram({
           color: isDark ? "#ffffff" : chartColors.text,
           font: {
             family: "Inter",
-            size: scaledFontPx(12),
+            size: scaledFontPx(11),
             weight: "500",
           },
         },
@@ -340,7 +340,7 @@ export default function SankeyDiagram({
       },
     },
     layout: {
-      padding: 20,
+      padding: { top: 20, right: 84, bottom: 20, left: 48 },
     },
   };
 
