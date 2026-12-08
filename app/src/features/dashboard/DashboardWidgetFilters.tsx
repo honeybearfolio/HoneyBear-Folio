@@ -154,7 +154,7 @@ export default function DashboardWidgetFilters({
             <CustomSelect
               aria-label={t("dashboard.filter_field")}
               value={filter.field}
-              className="min-w-36 flex-1"
+              className="w-full"
               onChange={(value) => {
                 const field = String(value) as WidgetFilterField;
                 const nextOperators = operatorsForField(field);
@@ -174,7 +174,7 @@ export default function DashboardWidgetFilters({
             <CustomSelect
               aria-label={t("dashboard.filter_operator")}
               value={filter.operator}
-              className="min-w-40 flex-1"
+              className="w-full"
               onChange={(value) => {
                 updateFilter(filter.id, { operator: String(value) });
               }}
@@ -191,7 +191,7 @@ export default function DashboardWidgetFilters({
                   aria-label={t("dashboard.filter_value")}
                   value={filter.value}
                   placeholder={t("dashboard.filter_choose")}
-                  className="min-w-36 flex-1"
+                  className="w-full"
                   onChange={(value) => {
                     updateFilter(filter.id, { value: String(value) });
                   }}

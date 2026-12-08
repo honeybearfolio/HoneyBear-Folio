@@ -144,7 +144,15 @@
   }
 
   .dashboard-widget-icon-button {
-    @apply inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed;
+    @apply relative inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed;
+  }
+
+  .dashboard-widget-icon-button-active {
+    @apply text-brand-700 bg-brand-50 hover:bg-brand-100 dark:text-brand-300 dark:bg-brand-950/50 dark:hover:bg-brand-950/70;
+  }
+
+  .dashboard-widget-filter-dot {
+    @apply pointer-events-none absolute top-1 right-1 h-1.5 w-1.5 rounded-full bg-brand-500;
   }
 
   .dashboard-widget-hidden {
@@ -211,6 +219,18 @@
     @apply absolute right-2 bottom-2 z-[6] inline-flex h-6 w-6 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 shadow-sm hover:border-slate-300 hover:text-slate-800 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300 dark:hover:text-white cursor-nwse-resize;
   }
 
+  .dashboard-filter-popover {
+    @apply fixed z-40 flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl dark:border-slate-700 dark:bg-slate-800;
+  }
+
+  .dashboard-filter-popover-header {
+    @apply shrink-0 border-b border-slate-100 px-3 py-2 dark:border-slate-700;
+  }
+
+  .dashboard-filter-popover-title {
+    @apply block truncate text-sm font-semibold text-slate-800 dark:text-slate-100;
+  }
+
   .dashboard-filter-panel {
     @apply flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-3;
   }
@@ -220,17 +240,20 @@
   }
 
   .dashboard-filter-dates {
-    @apply grid grid-cols-1 gap-2 sm:grid-cols-2;
+    @apply grid grid-cols-1 gap-2;
   }
 
   .dashboard-filter-rule {
-    @apply flex flex-wrap items-center gap-2 rounded-xl bg-slate-50 p-2 dark:bg-slate-900/50;
+    @apply relative flex flex-col items-stretch gap-2 rounded-xl bg-slate-50 p-2 pr-10 dark:bg-slate-900/50;
+  }
+
+  .dashboard-filter-rule > .dashboard-widget-icon-button {
+    @apply absolute top-1.5 right-1.5;
   }
 
   .dashboard-filter-rule .dashboard-filter-value {
-    width: auto;
-    min-width: 9rem;
-    flex: 1 1 9rem;
+    width: 100%;
+    min-width: 0;
   }
 
   .dashboard-add-filter {

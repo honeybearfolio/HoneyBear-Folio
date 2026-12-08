@@ -379,6 +379,9 @@ describe("Dashboard extended", () => {
     await user.click(
       screen.getAllByRole("button", { name: "Filters Current Net Worth" })[0]!,
     );
+    expect(
+      screen.getAllByRole("heading", { name: "Current Net Worth" }),
+    ).toHaveLength(2);
     await user.click(screen.getByRole("button", { name: "Add filter" }));
     expect(screen.getByLabelText("Filter field")).toBeInTheDocument();
     expect(
