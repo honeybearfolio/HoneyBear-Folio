@@ -27,6 +27,7 @@ import {
 import AssetModal from "./AssetModal";
 import ValuationModal from "./ValuationModal";
 import "../../styles/Dashboard.css";
+import { useContextMenu } from "../../components/ui/ContextMenu";
 
 const CATEGORY_ICONS: Record<string, string> = {
   real_estate: "🏠",
@@ -43,6 +44,7 @@ interface AssetTrackerProps {
 
 export default function AssetTracker({ onUpdate }: AssetTrackerProps = {}) {
   const { t } = useTranslation();
+  const { openMenu, menu } = useContextMenu();
   const { currency: appCurrency } = useNumberFormat();
   const formatNumber = useFormatNumber();
   const formatDate = useFormatDate();
@@ -285,6 +287,7 @@ export default function AssetTracker({ onUpdate }: AssetTrackerProps = {}) {
 
   return (
     <div className="space-y-3 p-3 md:p-4 max-w-5xl mx-auto">
+      {menu}
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
@@ -342,7 +345,48 @@ export default function AssetTracker({ onUpdate }: AssetTrackerProps = {}) {
               className={`bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden ${asset.archived ? "opacity-60" : ""}`}
             >
               {/* Asset row */}
-              <div className="flex items-center gap-4 px-5 py-4">
+              <div
+                className="flex items-center gap-4 px-5 py-4"
+                tabIndex={0}
+                onContextMenu={(event) => {
+                  openMenu(event, [
+                    {
+                      label: t("assets.edit"),
+                      icon: Edit,
+                      action: () => {
+                        setEditingAsset(asset);
+                        setShowAssetModal(true);
+                      },
+                    },
+                    {
+                      label: t(
+                        asset.archived ? "assets.unarchive" : "assets.archive",
+                      ),
+                      icon: asset.archived ? ArchiveRestore : Archive,
+                      action: () => {
+                        void handleToggleArchive(asset);
+                      },
+                    },
+                    {
+                      label: t("assets.add_valuation"),
+                      icon: Plus,
+                      action: () => {
+                        setValuationAssetId(asset.id);
+                        setEditingValuation(null);
+                        setShowValuationModal(true);
+                      },
+                    },
+                    {
+                      label: t("assets.delete"),
+                      icon: Trash2,
+                      destructive: true,
+                      action: () => {
+                        void handleDeleteAsset(asset);
+                      },
+                    },
+                  ]);
+                }}
+              >
                 <span
                   className="text-2xl"
                   role="img"
@@ -483,6 +527,28 @@ export default function AssetTracker({ onUpdate }: AssetTrackerProps = {}) {
                       {(valuationsMap[asset.id] ?? []).map((v) => (
                         <div
                           key={v.id}
+                          tabIndex={0}
+                          onContextMenu={(event) => {
+                            openMenu(event, [
+                              {
+                                label: t("assets.edit"),
+                                icon: Edit,
+                                action: () => {
+                                  setValuationAssetId(asset.id);
+                                  setEditingValuation(v);
+                                  setShowValuationModal(true);
+                                },
+                              },
+                              {
+                                label: t("assets.delete"),
+                                icon: Trash2,
+                                destructive: true,
+                                action: () => {
+                                  void handleDeleteValuation(v);
+                                },
+                              },
+                            ]);
+                          }}
                           className="flex items-center gap-3 text-sm py-1.5 px-2 rounded-md hover:bg-slate-100 dark:hover:bg-slate-700/50"
                         >
                           <span className="text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0">

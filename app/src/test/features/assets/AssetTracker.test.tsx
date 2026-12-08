@@ -116,6 +116,17 @@ describe("AssetTracker", () => {
     });
   });
 
+  it("opens the asset context menu and adds a valuation", async () => {
+    render(<AssetTracker />);
+    const name = await screen.findByText("House");
+    fireEvent.contextMenu(name);
+    const menu = screen.getByRole("menu");
+    expect(menu).toHaveTextContent("Edit");
+    expect(menu).toHaveTextContent("Archive");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Add Valuation" }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
   it("shows empty state when no assets", async () => {
     mockedInvoke.mockImplementation(() => Promise.resolve([]));
     render(<AssetTracker />);

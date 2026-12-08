@@ -137,6 +137,13 @@ describe("GoalsView", () => {
     expect(screen.getByText("Savings")).toBeInTheDocument();
   });
 
+  it("expands goal sources from the context menu", async () => {
+    render(<GoalsView />);
+    fireEvent.contextMenu(await screen.findByText("House"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Show sources" }));
+    expect(screen.getByText("Savings")).toBeInTheDocument();
+  });
+
   it("creates a goal from the editor", async () => {
     const user = userEvent.setup();
     mockedInvoke.mockImplementation((cmd: string) => {

@@ -165,9 +165,11 @@ describe("AccountDetails", () => {
     fireEvent.contextMenu(row.closest("tr")!);
 
     expect(
-      await screen.findByRole("button", { name: "Duplicate" }),
+      await screen.findByRole("menuitem", { name: "Duplicate" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Delete" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("menuitem", { name: "Delete" }),
+    ).toBeInTheDocument();
   });
 
   it("context menu is dismissed when clicking outside", async () => {
@@ -175,7 +177,7 @@ describe("AccountDetails", () => {
 
     const row = await screen.findByText("Grocery Store");
     fireEvent.contextMenu(row.closest("tr")!);
-    await screen.findByRole("button", { name: "Duplicate" });
+    await screen.findByRole("menuitem", { name: "Duplicate" });
 
     fireEvent.mouseDown(document.body);
 

@@ -30,6 +30,7 @@ import {
 import LiabilityModal from "./LiabilityModal";
 import LiabilityValuationModal from "./LiabilityValuationModal";
 import "../../styles/Dashboard.css";
+import { useContextMenu } from "../../components/ui/ContextMenu";
 
 const CATEGORY_ICONS: Record<string, string> = {
   mortgage: "🏦",
@@ -48,6 +49,7 @@ export default function LiabilityTracker({
   onUpdate,
 }: LiabilityTrackerProps = {}) {
   const { t } = useTranslation();
+  const { openMenu, menu } = useContextMenu();
   const { currency: appCurrency } = useNumberFormat();
   const formatNumber = useFormatNumber();
   const formatDate = useFormatDate();
@@ -298,6 +300,7 @@ export default function LiabilityTracker({
 
   return (
     <div className="space-y-3 p-3 md:p-4 max-w-5xl mx-auto">
+      {menu}
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">
@@ -352,7 +355,50 @@ export default function LiabilityTracker({
               key={liability.id}
               className={`bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden ${liability.archived ? "opacity-60" : ""}`}
             >
-              <div className="flex items-center gap-4 px-5 py-4">
+              <div
+                className="flex items-center gap-4 px-5 py-4"
+                tabIndex={0}
+                onContextMenu={(event) => {
+                  openMenu(event, [
+                    {
+                      label: t("liabilities.edit"),
+                      icon: Edit,
+                      action: () => {
+                        setEditingLiability(liability);
+                        setShowLiabilityModal(true);
+                      },
+                    },
+                    {
+                      label: t(
+                        liability.archived
+                          ? "liabilities.unarchive"
+                          : "liabilities.archive",
+                      ),
+                      icon: liability.archived ? ArchiveRestore : Archive,
+                      action: () => {
+                        void handleToggleArchive(liability);
+                      },
+                    },
+                    {
+                      label: t("liabilities.add_valuation"),
+                      icon: Plus,
+                      action: () => {
+                        setValuationLiabilityId(liability.id);
+                        setEditingValuation(null);
+                        setShowValuationModal(true);
+                      },
+                    },
+                    {
+                      label: t("liabilities.delete"),
+                      icon: Trash2,
+                      destructive: true,
+                      action: () => {
+                        void handleDeleteLiability(liability);
+                      },
+                    },
+                  ]);
+                }}
+              >
                 <span
                   className="text-2xl"
                   role="img"
@@ -499,6 +545,28 @@ export default function LiabilityTracker({
                       {(valuationsMap[liability.id] ?? []).map((v) => (
                         <div
                           key={v.id}
+                          tabIndex={0}
+                          onContextMenu={(event) => {
+                            openMenu(event, [
+                              {
+                                label: t("liabilities.edit"),
+                                icon: Edit,
+                                action: () => {
+                                  setValuationLiabilityId(liability.id);
+                                  setEditingValuation(v);
+                                  setShowValuationModal(true);
+                                },
+                              },
+                              {
+                                label: t("liabilities.delete"),
+                                icon: Trash2,
+                                destructive: true,
+                                action: () => {
+                                  void handleDeleteValuation(v);
+                                },
+                              },
+                            ]);
+                          }}
                           className="flex items-center gap-3 text-sm py-1.5 px-2 rounded-md hover:bg-slate-100 dark:hover:bg-slate-700/50"
                         >
                           <span className="text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0">

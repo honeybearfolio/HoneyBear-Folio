@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { loadAllTransactions, rust } from "../../api/tauri-client";
-import { RefreshCw } from "lucide-react";
+import { Copy, RefreshCw } from "lucide-react";
 import { useFormatNumber } from "../../utils/format";
 import { createDoughnutSliceTooltipLabel } from "../../utils/chartTooltip";
 import { readFontScale, scaledFontPx } from "../../utils/font-scale";
@@ -15,6 +15,8 @@ import { Chart as ChartJS, ArcElement, Tooltip, Legend } from "chart.js";
 import type { ChartOptions, TooltipItem } from "chart.js";
 import { Doughnut } from "react-chartjs-2";
 import { useTranslation } from "react-i18next";
+import { copyText, useContextMenu } from "../../components/ui/ContextMenu";
+import { usePrivacyStore } from "../../stores/privacy";
 
 ChartJS.register(ArcElement, Tooltip, Legend);
 
@@ -58,6 +60,8 @@ interface TreeMapNodeProps {
 
 export default function InvestmentDashboard() {
   const { t } = useTranslation();
+  const { openMenu, menu } = useContextMenu();
+  const isPrivacyMode = usePrivacyStore((state) => state.isPrivacyMode);
   const [holdings, setHoldings] = useState<Holding[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -208,6 +212,7 @@ export default function InvestmentDashboard() {
 
   return (
     <div className="page-container investment-dashboard-container">
+      {menu}
       <div className="hb-header-container">
         <div>
           <h2 className="hb-header-title">{t("investment.title")}</h2>
@@ -396,6 +401,27 @@ export default function InvestmentDashboard() {
                   {holdings.map((h) => (
                     <tr
                       key={h.ticker}
+                      tabIndex={0}
+                      onContextMenu={(event) => {
+                        const details = event.currentTarget.innerText;
+                        openMenu(event, [
+                          {
+                            label: t("context_menu.copy_ticker"),
+                            icon: Copy,
+                            action: () => {
+                              void copyText(h.ticker);
+                            },
+                          },
+                          {
+                            label: t("context_menu.copy_details"),
+                            icon: Copy,
+                            disabled: isPrivacyMode,
+                            action: () => {
+                              void copyText(details);
+                            },
+                          },
+                        ]);
+                      }}
                       className="hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors duration-150"
                     >
                       <td className="p-4">

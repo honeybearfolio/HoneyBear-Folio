@@ -32,6 +32,7 @@ vi.mock("lucide-react", () => ({
   X: () => <span>X</span>,
   Database: () => <span>Database</span>,
   AlertTriangle: () => <span>AlertTriangle</span>,
+  Copy: () => <span />,
 }));
 
 describe("SessionPicker", () => {
@@ -84,6 +85,24 @@ describe("SessionPicker", () => {
       expect(screen.getByText("Personal Finances")).toBeInTheDocument();
     });
     expect(screen.getByText("Business")).toBeInTheDocument();
+  });
+
+  it("offers removal but not opening for a missing recent database", async () => {
+    vi.mocked(rust.get_recent_sessions).mockResolvedValue([
+      { path: "/missing.db", name: "Missing", file_exists: false },
+    ]);
+    render(<SessionPicker onSessionReady={mockOnSessionReady} />);
+    fireEvent.contextMenu(await screen.findByText("Missing"));
+    expect(screen.getByRole("menuitem", { name: "Open" })).toBeDisabled();
+    fireEvent.click(
+      screen.getByRole("menuitem", { name: "Remove from recent list" }),
+    );
+    await waitFor(() => {
+      expect(rust.remove_recent_session).toHaveBeenCalledWith({
+        path: "/missing.db",
+      });
+      expect(screen.queryByText("Missing")).not.toBeInTheDocument();
+    });
   });
 
   it("shows file not found badge for missing sessions", async () => {

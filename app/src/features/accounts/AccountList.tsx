@@ -8,10 +8,14 @@ import {
   Trash2,
   Archive,
   ArchiveRestore,
+  Copy,
+  FolderOpen,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { sameId } from "../../utils/ids";
 import type { Account } from "../../api/types";
+import { copyText, LegacyMenuKeyboard } from "../../components/ui/ContextMenu";
+import { actionMenuStyle } from "../../components/ui/fixedMenuPosition";
 
 interface AccountListProps {
   accounts: Account[];
@@ -208,18 +212,16 @@ export default function AccountList({
             }}
             onDrop={handleDrop}
             onDragEnd={handleDragEnd}
-            onContextMenu={
-              onRenameAccount ||
-              onDeleteAccount ||
-              onArchiveAccount ||
-              onUnarchiveAccount
-                ? (e) => {
-                    e.preventDefault();
-                    setMenuCoords({ x: e.clientX, y: e.clientY });
-                    setMenuOpenId(account.id);
-                  }
-                : undefined
-            }
+            onContextMenu={(e) => {
+              if (e.target instanceof HTMLInputElement) return;
+              e.preventDefault();
+              const rect = e.currentTarget.getBoundingClientRect();
+              setMenuCoords({
+                x: e.clientX || rect.left,
+                y: e.clientY || rect.bottom,
+              });
+              setMenuOpenId(account.id);
+            }}
             className={`${isDraggable ? "cursor-move" : ""} block w-full transition-all duration-200 ${isDragging ? "opacity-50" : ""} account-list-menu-container`}
             data-index={index}
           >
@@ -332,13 +334,47 @@ export default function AccountList({
                   className="fixed z-50 w-44 bg-white dark:bg-slate-800 rounded-xl shadow-2xl border-2 border-slate-200 dark:border-slate-700 py-1.5 animate-fade-in account-list-menu-portal"
                   role="menu"
                   aria-label={t("account.context_menu")}
-                  style={{
-                    top: menuCoords.y,
-                    left: Math.min(menuCoords.x, window.innerWidth - 176 - 8),
-                  }}
+                  style={actionMenuStyle(menuCoords, 176, 260)}
                 >
+                  <LegacyMenuKeyboard
+                    close={() => {
+                      setMenuOpenId(null);
+                      setMenuCoords(null);
+                    }}
+                  />
+                  <button
+                    role="menuitem"
+                    onClick={() => {
+                      onSelectAccount(account.id);
+                      setMenuOpenId(null);
+                      setMenuCoords(null);
+                    }}
+                    className="w-full text-left px-4 py-2.5 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center gap-3 font-medium transition-colors"
+                  >
+                    <FolderOpen
+                      className="w-4 h-4 text-slate-400 dark:text-slate-500"
+                      aria-hidden="true"
+                    />
+                    {t("context_menu.open")}
+                  </button>
+                  <button
+                    role="menuitem"
+                    onClick={() => {
+                      void copyText(account.name);
+                      setMenuOpenId(null);
+                      setMenuCoords(null);
+                    }}
+                    className="w-full text-left px-4 py-2.5 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center gap-3 font-medium transition-colors"
+                  >
+                    <Copy
+                      className="w-4 h-4 text-slate-400 dark:text-slate-500"
+                      aria-hidden="true"
+                    />
+                    {t("context_menu.copy_name")}
+                  </button>
                   {onRenameAccount && (
                     <button
+                      role="menuitem"
                       onClick={() => {
                         setRenameValue(account.name);
                         setRenamingId(account.id);
@@ -353,6 +389,7 @@ export default function AccountList({
                   )}
                   {onArchiveAccount && (
                     <button
+                      role="menuitem"
                       onClick={() => {
                         onArchiveAccount(account.id);
                         setMenuOpenId(null);
@@ -366,6 +403,7 @@ export default function AccountList({
                   )}
                   {onUnarchiveAccount && (
                     <button
+                      role="menuitem"
                       onClick={() => {
                         onUnarchiveAccount(account.id);
                         setMenuOpenId(null);
@@ -379,6 +417,7 @@ export default function AccountList({
                   )}
                   {onDeleteAccount && (
                     <button
+                      role="menuitem"
                       onClick={() => {
                         onDeleteAccount(account.id);
                         setMenuOpenId(null);

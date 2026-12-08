@@ -304,7 +304,7 @@ describe("AccountDetails extended integration", () => {
     const row = (await screen.findByText("Grocery Store")).closest("tr")!;
     fireEvent.contextMenu(row);
 
-    await user.click(await screen.findByRole("button", { name: "Delete" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
 
     await waitFor(() => {
       expect(mockConfirm).toHaveBeenCalled();
@@ -324,7 +324,7 @@ describe("AccountDetails extended integration", () => {
     const row = (await screen.findByText("Grocery Store")).closest("tr")!;
     fireEvent.contextMenu(row);
 
-    await user.click(await screen.findByRole("button", { name: "Delete" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
 
     await waitFor(() => {
       expect(mockConfirm).toHaveBeenCalled();

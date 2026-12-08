@@ -11,6 +11,8 @@ vi.mock("lucide-react", () => ({
   Trash2: () => <span>Delete</span>,
   Archive: () => <span />,
   ArchiveRestore: () => <span />,
+  Copy: () => <span />,
+  FolderOpen: () => <span />,
 }));
 
 vi.mock("../../../utils/format", async () => {
@@ -35,6 +37,23 @@ describe("AccountList", () => {
 
     expect(screen.getByText("Account A")).toBeInTheDocument();
     expect(screen.getByText("Account B")).toBeInTheDocument();
+  });
+
+  it("opens an account from its context menu without optional actions", () => {
+    const onSelectAccount = vi.fn();
+    render(
+      <AccountList
+        accounts={mockAccounts}
+        onSelectAccount={onSelectAccount}
+        Icon={() => <span>Icon</span>}
+      />,
+    );
+    fireEvent.contextMenu(screen.getByText("Account B"));
+    expect(
+      screen.getByRole("menuitem", { name: "Copy name" }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Open" }));
+    expect(onSelectAccount).toHaveBeenCalledWith("2");
   });
 
   it("handles drag and drop reordering", () => {
@@ -261,7 +280,7 @@ describe("AccountList", () => {
       return el!;
     });
     expect(menu.textContent).not.toContain("Unarchive");
-    fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Archive" }));
     expect(onArchiveAccount).toHaveBeenCalledWith("1");
     unmount();
 
@@ -276,7 +295,7 @@ describe("AccountList", () => {
     fireEvent.contextMenu(
       screen.getByText("Account B").closest(".account-list-menu-container")!,
     );
-    fireEvent.click(await screen.findByRole("button", { name: "Unarchive" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Unarchive" }));
     expect(onUnarchiveAccount).toHaveBeenCalledWith("2");
   });
 

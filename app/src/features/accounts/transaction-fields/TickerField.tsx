@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useFixedMenuPosition } from "../../../components/ui/fixedMenuPosition";
+import { TEXT_CONTEXT_MENU_OPEN } from "../../../components/ui/contextMenuEvents";
 import type { TickerSuggestion } from "../account-details-types";
 import { applySuggestionKey } from "../suggestion-keys";
 import {
@@ -36,9 +37,26 @@ export default function TickerField({
   const { t } = useTranslation();
   const anchorRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const [contextHidden, setContextHidden] = useState(false);
+  useEffect(() => {
+    const closeSuggestions = (event: Event) => {
+      if (
+        event instanceof CustomEvent &&
+        event.detail instanceof Node &&
+        anchorRef.current?.contains(event.detail)
+      ) {
+        setContextHidden(true);
+        onShowSuggestionsChange(false);
+      }
+    };
+    window.addEventListener(TEXT_CONTEXT_MENU_OPEN, closeSuggestions);
+    return () =>
+      window.removeEventListener(TEXT_CONTEXT_MENU_OPEN, closeSuggestions);
+  }, [onShowSuggestionsChange]);
   const inputClass =
     `${className ?? getInputClassName(variant)} uppercase`.trim();
-  const dropdownVisible = showSuggestions && suggestions.length > 0;
+  const dropdownVisible =
+    showSuggestions && !contextHidden && suggestions.length > 0;
   const suggestionKey = suggestions
     .map((suggestion) => suggestion.symbol)
     .join("\n");
@@ -86,6 +104,7 @@ export default function TickerField({
 
   const handleInputChange = (nextValue: string) => {
     const normalized = nextValue.toUpperCase();
+    setContextHidden(false);
     onChange(normalized);
     onShowSuggestionsChange(true);
   };
@@ -112,9 +131,14 @@ export default function TickerField({
           }
         }}
         onFocus={() => {
+          setContextHidden(false);
           if (value.length >= 2) {
             onShowSuggestionsChange(true);
           }
+        }}
+        onClick={() => {
+          setContextHidden(false);
+          if (value.length >= 2) onShowSuggestionsChange(true);
         }}
       />
       {dropdownVisible &&
