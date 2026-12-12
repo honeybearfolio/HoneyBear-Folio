@@ -168,6 +168,43 @@ describe("FireCalculator", () => {
     expect(invoke).toHaveBeenCalledWith("get_accounts", expect.anything());
   });
 
+  it("loads independent data and market values while asset totals are pending", async () => {
+    let resolveAssets!: (value: number) => void;
+    const assets = new Promise<number>((resolve) => {
+      resolveAssets = resolve;
+    });
+    mockTauri((cmd: string) => {
+      if (cmd === "get_accounts")
+        return Promise.resolve([
+          { id: 1, name: "Test", balance: 50000, currency: "USD" },
+        ]);
+      if (cmd === "get_all_transactions") return Promise.resolve([]);
+      if (cmd === "get_account_holdings") return Promise.resolve({});
+      if (cmd === "get_total_assets_value") return assets;
+      if (cmd === "get_total_liabilities_value") return Promise.resolve(5000);
+      if (cmd === "compute_net_worth") return Promise.resolve(65000);
+      return Promise.resolve(null);
+    });
+
+    try {
+      renderWithStores(<FireCalculator />);
+      await waitFor(() => {
+        expect(invoke).toHaveBeenCalledWith("get_account_holdings");
+        expect(invoke).toHaveBeenCalledWith("get_all_transactions");
+        expect(invoke).toHaveBeenCalledWith(
+          "get_total_liabilities_value",
+          expect.anything(),
+        );
+      });
+    } finally {
+      resolveAssets(20000);
+    }
+
+    await waitFor(() => {
+      expect(screen.getByText("Current Net Worth")).toBeInTheDocument();
+    });
+  });
+
   it("calculates FIRE number based on expenses", async () => {
     renderWithStores(<FireCalculator />);
 

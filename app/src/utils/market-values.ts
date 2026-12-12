@@ -4,7 +4,7 @@ import type { AccountHoldingsMap } from "./account-holdings";
 
 type MarketValueAccount = Pick<Account, "id" | "currency">;
 
-type QuoteMap = Record<string, StockQuote>;
+type QuoteMap = Map<string, StockQuote>;
 type RateMap = Record<string, number>;
 type CurrencyMap = Record<number, string>;
 type MarketValueMap = Record<string, number>;
@@ -13,10 +13,15 @@ type MarketValueMap = Record<string, number>;
 export type HoldingValueMap = Record<string, Record<string, number | null>>;
 
 function buildQuoteMap(quotes: StockQuote[]): QuoteMap {
-  const quoteMap: QuoteMap = {};
+  const quotesBySymbol: Record<string, StockQuote> = {};
   quotes.forEach((quote) => {
-    quoteMap[quote.symbol] = quote;
+    quotesBySymbol[quote.symbol] = quote;
   });
+  const quoteMap: QuoteMap = new Map();
+  for (const [symbol, quote] of Object.entries(quotesBySymbol)) {
+    const key = symbol.toLowerCase();
+    if (!quoteMap.has(key)) quoteMap.set(key, quote);
+  }
   return quoteMap;
 }
 
@@ -34,15 +39,10 @@ async function fetchExchangeRates({
   quoteMap,
 }: FetchExchangeRatesParams): Promise<RateMap> {
   const ratesToFetch = new Set<string>();
-  const quoteKeys = Object.keys(quoteMap);
-
   for (const [accountId, holdings] of Object.entries(accountHoldings)) {
     const targetCcy = accountCcyMap[Number(accountId)] || appCurrency;
     for (const ticker of Object.keys(holdings)) {
-      const matchingTicker = quoteKeys.find(
-        (name) => name.toLowerCase() === ticker.toLowerCase(),
-      );
-      const quote = matchingTicker ? quoteMap[matchingTicker] : undefined;
+      const quote = quoteMap.get(ticker.toLowerCase());
       if (quote && quote.currency && quote.currency !== targetCcy) {
         ratesToFetch.add(`${quote.currency}${targetCcy}=X`);
       }
@@ -84,10 +84,7 @@ function computeHoldingValues({
 
     for (const [ticker, shares] of Object.entries(holdings)) {
       if (shares <= 0.0001) continue;
-      const quoteName = Object.keys(quoteMap).find(
-        (name) => name.toLowerCase() === ticker.toLowerCase(),
-      );
-      const quote = quoteName ? quoteMap[quoteName] : undefined;
+      const quote = quoteMap.get(ticker.toLowerCase());
       if (!quote) {
         byTicker[ticker] = null;
         continue;
