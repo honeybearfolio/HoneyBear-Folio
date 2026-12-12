@@ -53,6 +53,7 @@ vi.mock("lucide-react", () => ({
   Target: () => <span>Target</span>,
   Receipt: () => <span>Receipt</span>,
   Archive: () => <span>Archive</span>,
+  X: () => <span>Close</span>,
 }));
 
 // Mock child components that might use contexts or API

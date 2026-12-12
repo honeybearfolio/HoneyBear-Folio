@@ -70,6 +70,6 @@ describe("UpdateNotification extended", () => {
     });
     await user.click(notesToggle);
 
-    expect(screen.getByText(/Dev Test Update/)).toBeInTheDocument();
+    expect(await screen.findByText(/Dev Test Update/)).toBeInTheDocument();
   });
 });

@@ -1,8 +1,6 @@
-import { useState, useMemo, useRef, useEffect } from "react";
-import ImportModal from "../shared/ImportModal";
-import ExportModal from "../shared/ExportModal";
-import AccountModal from "../../features/accounts/AccountModal";
+import { lazy, Suspense, useState, useMemo, useRef, useEffect } from "react";
 import AccountList from "../../features/accounts/AccountList";
+import { Modal, ModalBody, ModalHeader } from "../ui/Modal";
 import {
   Plus,
   CreditCard,
@@ -49,6 +47,22 @@ import {
   usePortfolioPreferences,
   writePortfolioPreference,
 } from "../../stores/portfolio-preferences";
+
+const ImportModal = lazy(() => import("../shared/ImportModal"));
+const ExportModal = lazy(() => import("../shared/ExportModal"));
+const AccountModal = lazy(() => import("../../features/accounts/AccountModal"));
+
+function LoadingModal({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <Modal onClose={onClose}>
+      <ModalHeader onClose={onClose} />
+      <ModalBody>
+        <span role="status">{t("loading.loading_data")}</span>
+      </ModalBody>
+    </Modal>
+  );
+}
 
 interface SidebarVisibility {
   dashboard?: boolean;
@@ -857,31 +871,43 @@ export default function Sidebar({
       </div>
 
       {showImportModal && (
-        <ImportModal
-          onClose={() => {
-            setShowImportModal(false);
-          }}
-          onImportComplete={() => {
-            onUpdate();
-          }}
-        />
+        <Suspense
+          fallback={<LoadingModal onClose={() => setShowImportModal(false)} />}
+        >
+          <ImportModal
+            onClose={() => {
+              setShowImportModal(false);
+            }}
+            onImportComplete={() => {
+              onUpdate();
+            }}
+          />
+        </Suspense>
       )}
 
       {showExportModal && (
-        <ExportModal
-          onClose={() => {
-            setShowExportModal(false);
-          }}
-        />
+        <Suspense
+          fallback={<LoadingModal onClose={() => setShowExportModal(false)} />}
+        >
+          <ExportModal
+            onClose={() => {
+              setShowExportModal(false);
+            }}
+          />
+        </Suspense>
       )}
 
       {showAccountModal && (
-        <AccountModal
-          onClose={() => {
-            setShowAccountModal(false);
-          }}
-          onUpdate={onUpdate}
-        />
+        <Suspense
+          fallback={<LoadingModal onClose={() => setShowAccountModal(false)} />}
+        >
+          <AccountModal
+            onClose={() => {
+              setShowAccountModal(false);
+            }}
+            onUpdate={onUpdate}
+          />
+        </Suspense>
       )}
     </div>
   );
