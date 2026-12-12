@@ -99,32 +99,42 @@ fn compute_every_n(
 
     let mut results = Vec::new();
     let mut cursor = start;
-    let mut count = 0;
+    let mut count = 0_i64;
+
+    if unit != "month" && unit != "year" && from > start {
+        let step_days = i64::from(interval) * if unit == "week" { 7 } else { 1 };
+        let days = (from - start).num_days();
+        count = (days + step_days - 1) / step_days;
+        let Some(first) = start.checked_add_signed(Duration::days(count * step_days)) else {
+            return results;
+        };
+        cursor = first;
+    }
 
     while cursor <= to {
+        if end_date.is_some_and(|end| cursor > end)
+            || schedule
+                .max_occurrences
+                .is_some_and(|max| count >= i64::from(max))
+        {
+            break;
+        }
         if cursor >= from {
-            // Check end conditions
-            if let Some(ed) = end_date {
-                if cursor > ed {
-                    break;
-                }
-            }
-            if let Some(max) = schedule.max_occurrences {
-                if count >= max {
-                    break;
-                }
-            }
             results.push(cursor);
         }
         count += 1;
 
         // Advance cursor
-        cursor = match unit {
-            "week" => cursor + Duration::weeks(i64::from(interval)),
-            "month" => add_months(cursor, interval),
-            "year" => add_months(cursor, interval * 12),
-            _ => cursor + Duration::days(i64::from(interval)),
+        let next = match unit {
+            "week" => cursor.checked_add_signed(Duration::weeks(i64::from(interval))),
+            "month" => Some(add_months(cursor, interval)),
+            "year" => Some(add_months(cursor, interval * 12)),
+            _ => cursor.checked_add_signed(Duration::days(i64::from(interval))),
         };
+        let Some(next) = next else {
+            break;
+        };
+        cursor = next;
     }
 
     results
@@ -159,15 +169,28 @@ fn compute_day_of_week(
 
     let mut results = Vec::new();
     let mut cursor = effective_from;
+    let mut occurrences_before = schedule.max_occurrences.map(|_| {
+        let days = (effective_from - start).num_days();
+        let first_weekday = start.weekday().num_days_from_sunday();
+        let matches_offset = |offset: i64| {
+            let weekday = (first_weekday + offset as u32) % 7;
+            to_chrono_weekday(weekday).is_some_and(|day| weekdays.contains(&day))
+        };
+        let matching_days = (0..7).filter(|offset| matches_offset(*offset)).count();
+        let full_weeks = (days / 7) as usize * matching_days;
+        let remainder = (0..days % 7)
+            .filter(|offset| matches_offset(*offset))
+            .count();
+        full_weeks + remainder
+    });
 
     while cursor <= effective_to {
         if weekdays.contains(&cursor.weekday()) {
-            if let Some(max) = schedule.max_occurrences {
-                // Count total occurrences from start_date
-                let total_before = count_weekday_occurrences(start, cursor, &weekdays);
-                if total_before > max as usize {
+            if let (Some(max), Some(count)) = (schedule.max_occurrences, &mut occurrences_before) {
+                if *count >= max as usize {
                     break;
                 }
+                *count += 1;
             }
             results.push(cursor);
         }
@@ -178,21 +201,6 @@ fn compute_day_of_week(
     }
 
     results
-}
-
-fn count_weekday_occurrences(from: NaiveDate, to: NaiveDate, weekdays: &[Weekday]) -> usize {
-    let mut count = 0;
-    let mut d = from;
-    while d <= to {
-        if weekdays.contains(&d.weekday()) {
-            count += 1;
-        }
-        d = match d.succ_opt() {
-            Some(next) => next,
-            None => break,
-        };
-    }
-    count
 }
 
 fn compute_ordinal_weekday(
