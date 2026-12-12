@@ -1,6 +1,6 @@
 use crate::core::scheduled::compute_occurrences;
 use crate::models::ScheduledTransaction;
-use chrono::NaiveDate;
+use chrono::{Datelike, Duration, NaiveDate};
 
 pub mod db_tests;
 
@@ -137,6 +137,56 @@ fn test_max_occurrences_limit() {
     assert_eq!(dates[0], NaiveDate::from_ymd_opt(2023, 1, 1).unwrap());
     assert_eq!(dates[1], NaiveDate::from_ymd_opt(2023, 1, 2).unwrap());
     assert_eq!(dates[2], NaiveDate::from_ymd_opt(2023, 1, 3).unwrap());
+}
+
+#[test]
+fn fixed_intervals_match_day_by_day_reference_for_late_ranges() {
+    let start = NaiveDate::from_ymd_opt(1980, 2, 29).unwrap();
+    let mut schedule = create_base_schedule();
+    schedule.start_date = start.to_string();
+    for (unit, step) in [("day", 10), ("week", 70)] {
+        schedule.interval_unit = Some(unit.to_string());
+        schedule.interval_value = Some(10);
+        for max in [None, Some(0), Some(100), Some(2_000)] {
+            schedule.max_occurrences = max;
+            let from = NaiveDate::from_ymd_opt(2024, 1, 1).unwrap();
+            let to = NaiveDate::from_ymd_opt(2024, 4, 1).unwrap();
+            let expected: Vec<_> = (0..=(to - start).num_days())
+                .filter(|day| day % step == 0)
+                .filter(|day| max.is_none_or(|limit| day / step < i64::from(limit)))
+                .map(|day| start + Duration::days(day))
+                .filter(|date| *date >= from)
+                .collect();
+            assert_eq!(compute_occurrences(&schedule, from, to), expected);
+        }
+    }
+}
+
+#[test]
+fn weekday_limits_count_occurrences_before_the_requested_range() {
+    let start = NaiveDate::from_ymd_opt(1980, 2, 29).unwrap();
+    let from = NaiveDate::from_ymd_opt(2024, 1, 1).unwrap();
+    let to = NaiveDate::from_ymd_opt(2024, 2, 1).unwrap();
+    let mut schedule = create_base_schedule();
+    schedule.recurrence_type = "day_of_week".to_string();
+    schedule.start_date = start.to_string();
+    schedule.days_of_week = Some(vec![1, 3, 3, 9]);
+
+    let all_matches: Vec<_> = (0..=(to - start).num_days())
+        .map(|day| start + Duration::days(day))
+        .filter(|date| [1, 3].contains(&date.weekday().num_days_from_sunday()))
+        .collect();
+    let before = all_matches.iter().filter(|date| **date < from).count();
+    for limit in [0, before, before + 2, all_matches.len() + 1] {
+        schedule.max_occurrences = Some(limit as i32);
+        let expected: Vec<_> = all_matches
+            .iter()
+            .take(limit)
+            .copied()
+            .filter(|date| *date >= from)
+            .collect();
+        assert_eq!(compute_occurrences(&schedule, from, to), expected);
+    }
 }
 
 #[test]
