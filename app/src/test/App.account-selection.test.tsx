@@ -1,6 +1,14 @@
-import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import {
+  act,
+  render,
+  screen,
+  waitFor,
+  fireEvent,
+} from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import App from "../App";
+import { rust } from "../api/tauri-client";
+import { fetchMarketValuesForAccounts } from "../utils/market-values";
 
 vi.mock("../api/tauri-client", () => ({
   dropLedgerRead: vi.fn(),
@@ -35,11 +43,16 @@ vi.mock("../components/layout/Sidebar", () => ({
   default: ({
     accounts,
     onSelectAccount,
+    onUpdate,
   }: {
     accounts: { id: number; name: string }[];
     onSelectAccount: (id: number) => void;
+    onUpdate: () => void;
   }) => (
     <div data-testid="sidebar">
+      <button type="button" onClick={onUpdate}>
+        Refresh
+      </button>
       {accounts.map((account) => (
         <button
           key={account.id}
@@ -62,7 +75,17 @@ vi.mock("../features/accounts/AccountDetails", () => ({
 }));
 
 vi.mock("../features/dashboard/Dashboard", () => ({
-  default: () => <div data-testid="dashboard">Dashboard</div>,
+  default: ({
+    totalAssetsValue,
+    totalLiabilitiesValue,
+  }: {
+    totalAssetsValue: number;
+    totalLiabilitiesValue: number;
+  }) => (
+    <div data-testid="dashboard">
+      {totalAssetsValue}/{totalLiabilitiesValue}
+    </div>
+  ),
 }));
 
 vi.mock("../features/investments/InvestmentDashboard", () => ({
@@ -111,6 +134,11 @@ vi.mock("../components/shared/ChartNumberFormatSync", () => ({
 
 describe("App account selection", () => {
   beforeEach(() => {
+    vi.mocked(rust.get_total_assets_value).mockReset().mockResolvedValue(0);
+    vi.mocked(rust.get_total_liabilities_value)
+      .mockReset()
+      .mockResolvedValue(0);
+    vi.mocked(fetchMarketValuesForAccounts).mockReset().mockResolvedValue({});
     localStorage.setItem(
       "hb_sidebar_visibility",
       JSON.stringify({
@@ -151,5 +179,78 @@ describe("App account selection", () => {
         "Select an account from the sidebar to view details, or create a new one to get started.",
       ),
     ).not.toBeInTheDocument();
+  });
+
+  it("shows asset and liability totals without waiting for market prices", async () => {
+    let resolveMarket!: (values: Record<string, number>) => void;
+    vi.mocked(fetchMarketValuesForAccounts).mockReturnValue(
+      new Promise((resolve) => {
+        resolveMarket = resolve;
+      }),
+    );
+    vi.mocked(rust.get_total_assets_value).mockResolvedValue(500);
+    vi.mocked(rust.get_total_liabilities_value).mockResolvedValue(200);
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(fetchMarketValuesForAccounts).toHaveBeenCalled();
+      expect(screen.getByTestId("dashboard")).toHaveTextContent("500/200");
+    });
+    await act(async () => {
+      resolveMarket({});
+    });
+  });
+
+  it("starts loading totals while accounts are still loading", async () => {
+    let resolveAccounts!: (
+      accounts: Awaited<ReturnType<typeof rust.get_accounts>>,
+    ) => void;
+    vi.mocked(rust.get_accounts).mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveAccounts = resolve;
+      }),
+    );
+    vi.mocked(rust.get_total_assets_value).mockResolvedValue(500);
+    vi.mocked(rust.get_total_liabilities_value).mockResolvedValue(200);
+
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByTestId("dashboard")).toHaveTextContent("500/200");
+    });
+    await act(async () => {
+      resolveAccounts([]);
+    });
+  });
+
+  it("ignores totals from an earlier refresh", async () => {
+    let resolveAssets!: (value: number) => void;
+    let resolveLiabilities!: (value: number) => void;
+    vi.mocked(rust.get_total_assets_value)
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveAssets = resolve;
+        }),
+      )
+      .mockResolvedValue(500);
+    vi.mocked(rust.get_total_liabilities_value)
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveLiabilities = resolve;
+        }),
+      )
+      .mockResolvedValue(200);
+
+    render(<App />);
+    await screen.findByRole("button", { name: "Refresh" });
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await waitFor(() => {
+      expect(screen.getByTestId("dashboard")).toHaveTextContent("500/200");
+    });
+    await act(async () => {
+      resolveAssets(10);
+      resolveLiabilities(20);
+    });
+    expect(screen.getByTestId("dashboard")).toHaveTextContent("500/200");
   });
 });

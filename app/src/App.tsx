@@ -15,7 +15,7 @@ import { Wallet, PanelLeftOpen } from "lucide-react";
 import "./styles/App.css";
 import { ToastContainer } from "./components/ui/Toast";
 import { useToast } from "./stores/toast";
-import { handleAsyncError } from "./utils/errors";
+import { handleAsyncError, logError } from "./utils/errors";
 import { ConfirmDialogContainer } from "./components/ui/ConfirmDialog";
 import ErrorBoundary from "./components/layout/ErrorBoundary";
 import {
@@ -401,26 +401,33 @@ function MainApp({ activeSession, onSwitchSession }: MainAppProps) {
       // Force market fetch on first load (refreshTrigger === 0); subsequent
       // account refreshes reuse cached values unless the cooldown has elapsed.
       await fetchMarketValues(accs, refreshTrigger === 0);
-      // Fetch total value of tracked assets for net worth
-      try {
-        const val = await rust.get_total_assets_value({
-          targetCurrency: currency,
-        });
-        setTotalAssetsValue(val);
-      } catch {
-        // Non-critical: if assets fail to load, net worth just excludes them
-      }
-      try {
-        const val = await rust.get_total_liabilities_value({
-          targetCurrency: currency,
-        });
-        setTotalLiabilitiesValue(val);
-      } catch {
-        // Non-critical: if liabilities fail to load, net worth just excludes them
-      }
     };
     void loadData();
-  }, [refreshTrigger, fetchAccounts, fetchMarketValues, currency]);
+  }, [refreshTrigger, fetchAccounts, fetchMarketValues]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void rust
+      .get_total_assets_value({ targetCurrency: currency })
+      .then((value) => {
+        if (!cancelled) setTotalAssetsValue(value);
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) logError("Failed to fetch total assets value", error);
+      });
+    void rust
+      .get_total_liabilities_value({ targetCurrency: currency })
+      .then((value) => {
+        if (!cancelled) setTotalLiabilitiesValue(value);
+      })
+      .catch((error: unknown) => {
+        if (!cancelled)
+          logError("Failed to fetch total liabilities value", error);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [refreshTrigger, currency]);
 
   useEffect(() => {
     let cancelled = false;
