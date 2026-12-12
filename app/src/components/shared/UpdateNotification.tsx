@@ -1,13 +1,14 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { check } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { createPortal } from "react-dom";
 import { Download, RefreshCw, ChevronDown, ChevronRight } from "lucide-react";
-import ReactMarkdown from "react-markdown";
 import "../../styles/Modal.css";
 import { useTranslation } from "react-i18next";
 import { getDevSetting } from "../../config/dev-settings";
 import { logError } from "../../utils/errors";
+
+const ReactMarkdown = lazy(() => import("react-markdown"));
 
 interface UpdateEvent {
   event: "Started" | "Progress" | "Finished";
@@ -171,47 +172,53 @@ export default function UpdateNotification() {
 
               {showNotes && (
                 <div className="bg-slate-50 dark:bg-slate-800 p-3 rounded-lg text-sm text-slate-600 dark:text-slate-300 max-h-32 overflow-y-auto">
-                  <ReactMarkdown
-                    components={{
-                      ul: ({ node: _node, ...props }) => (
-                        <ul className="list-disc pl-4" {...props} />
-                      ),
-                      ol: ({ node: _node, ...props }) => (
-                        <ol className="list-decimal pl-4" {...props} />
-                      ),
-                      a: ({ node: _node, ...props }) => (
-                        <a
-                          className="text-brand-500 hover:underline"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          {...props}
-                        />
-                      ),
-                      h1: ({ node: _node, ...props }) => (
-                        <h1
-                          className="text-lg font-bold mt-2 mb-1"
-                          {...props}
-                        />
-                      ),
-                      h2: ({ node: _node, ...props }) => (
-                        <h2
-                          className="text-base font-bold mt-2 mb-1"
-                          {...props}
-                        />
-                      ),
-                      h3: ({ node: _node, ...props }) => (
-                        <h3
-                          className="text-sm font-bold mt-1 mb-1"
-                          {...props}
-                        />
-                      ),
-                      p: ({ node: _node, ...props }) => (
-                        <p className="mb-1" {...props} />
-                      ),
-                    }}
+                  <Suspense
+                    fallback={
+                      <span role="status">{t("loading.loading_data")}</span>
+                    }
                   >
-                    {cleanReleaseNotes(updateInfo.body)}
-                  </ReactMarkdown>
+                    <ReactMarkdown
+                      components={{
+                        ul: ({ node: _node, ...props }) => (
+                          <ul className="list-disc pl-4" {...props} />
+                        ),
+                        ol: ({ node: _node, ...props }) => (
+                          <ol className="list-decimal pl-4" {...props} />
+                        ),
+                        a: ({ node: _node, ...props }) => (
+                          <a
+                            className="text-brand-500 hover:underline"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            {...props}
+                          />
+                        ),
+                        h1: ({ node: _node, ...props }) => (
+                          <h1
+                            className="text-lg font-bold mt-2 mb-1"
+                            {...props}
+                          />
+                        ),
+                        h2: ({ node: _node, ...props }) => (
+                          <h2
+                            className="text-base font-bold mt-2 mb-1"
+                            {...props}
+                          />
+                        ),
+                        h3: ({ node: _node, ...props }) => (
+                          <h3
+                            className="text-sm font-bold mt-1 mb-1"
+                            {...props}
+                          />
+                        ),
+                        p: ({ node: _node, ...props }) => (
+                          <p className="mb-1" {...props} />
+                        ),
+                      }}
+                    >
+                      {cleanReleaseNotes(updateInfo.body)}
+                    </ReactMarkdown>
+                  </Suspense>
                 </div>
               )}
             </div>

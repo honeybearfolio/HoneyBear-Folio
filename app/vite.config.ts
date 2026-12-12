@@ -72,11 +72,6 @@ export default defineConfig({
               priority: 25,
             },
             {
-              name: "ui-vendor",
-              test: /node_modules\/(lucide-react|react-datepicker|date-fns|@floating-ui)\//,
-              priority: 20,
-            },
-            {
               name: "markdown-vendor",
               test: /node_modules\/(react-markdown|remark-|rehype-|micromark|mdast-|hast-|unist-|vfile|unified|property-information|decode-named-character-reference|markdown-table|style-to-|inline-style-parser)\//,
               priority: 20,
@@ -85,11 +80,6 @@ export default defineConfig({
               name: "i18n-vendor",
               test: /node_modules\/(i18next|react-i18next)\//,
               priority: 20,
-            },
-            {
-              name: "vendor",
-              test: /node_modules\//,
-              priority: 10,
             },
           ],
         },

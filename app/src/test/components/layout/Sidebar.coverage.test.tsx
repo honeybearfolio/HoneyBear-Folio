@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from "@testing-library/react";
+import { act, render, screen, fireEvent } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import Sidebar from "../../../components/layout/Sidebar";
 import { usePrivacy } from "../../../stores/privacy";
@@ -56,6 +56,7 @@ vi.mock("lucide-react", () => ({
   Scale: () => <span>Scale</span>,
   Target: () => <span>Target</span>,
   Receipt: () => <span>Receipt</span>,
+  X: () => <span>Close</span>,
 }));
 
 vi.mock("../../../features/accounts/AccountModal", () => ({
@@ -169,16 +170,28 @@ describe("Sidebar coverage", () => {
     expect(mockOnClose).toHaveBeenCalledTimes(1);
   });
 
-  it("opens import and export modals from footer actions", () => {
+  it("allows closing a dialog while its code is loading", async () => {
     render(<Sidebar {...defaultProps} />);
 
     fireEvent.click(screen.getByText("Import"));
-    expect(screen.getByTestId("ImportModal")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Loading data");
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    await act(async () => {});
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("ImportModal")).not.toBeInTheDocument();
+  });
+
+  it("opens import and export modals from footer actions", async () => {
+    render(<Sidebar {...defaultProps} />);
+
+    fireEvent.click(screen.getByText("Import"));
+    expect(await screen.findByTestId("ImportModal")).toBeInTheDocument();
 
     fireEvent.click(screen.getByText("Close Import"));
 
     fireEvent.click(screen.getByText("Export"));
-    expect(screen.getByTestId("ExportModal")).toBeInTheDocument();
+    expect(await screen.findByTestId("ExportModal")).toBeInTheDocument();
   });
 
   it("opens account sort menu and applies balance descending sort", () => {
@@ -196,11 +209,11 @@ describe("Sidebar coverage", () => {
     expect(stored).toContain('"direction":"desc"');
   });
 
-  it("opens add account modal from accounts section", () => {
+  it("opens add account modal from accounts section", async () => {
     render(<Sidebar {...defaultProps} />);
 
     fireEvent.click(screen.getByLabelText("New Account"));
-    expect(screen.getByTestId("AccountModal")).toBeInTheDocument();
+    expect(await screen.findByTestId("AccountModal")).toBeInTheDocument();
   });
 
   it("shows privacy mode toggle as show values when privacy is enabled", () => {

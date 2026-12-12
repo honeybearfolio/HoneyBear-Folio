@@ -50,6 +50,7 @@ vi.mock("lucide-react", () => ({
   Scale: () => <span>Scale</span>,
   Target: () => <span>Target</span>,
   Receipt: () => <span>Receipt</span>,
+  X: () => <span>Close</span>,
 }));
 
 vi.mock("../../../features/accounts/AccountModal", () => ({
