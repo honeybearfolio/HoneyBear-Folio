@@ -361,12 +361,12 @@ export function getDatePickerFormat(formatKey: string): string {
   return DATE_FORMATS[formatKey]?.datePicker || "yyyy-MM-dd";
 }
 
-export function useFormatDate(): (
-  value: string | Date | null | undefined,
-) => string {
+export function useFormatDate(
+  language?: string,
+): (value: string | Date | null | undefined) => string {
   const { dateFormat, locale } = useNumberFormat();
   return (value: string | Date | null | undefined): string =>
-    formatDateForUI(value, dateFormat, locale);
+    formatDateForUI(value, dateFormat, language ?? locale);
 }
 
 export function formatNumberForExport(value: unknown): string {

@@ -54,8 +54,9 @@ export interface DashboardSharedData {
   getPrice: GetPriceFn;
   accountMap: Record<string | number, Account>;
   formatDate: (date: string) => string;
+  chartFormatDate: (date: string) => string;
   formatNumber: ChartFormatNumber;
-  locale: string;
+  language: string;
   appCurrency: string;
   isDark: boolean;
   chartColors: ChartColors;
@@ -304,7 +305,7 @@ export function useWidgetData(widget: DashboardWidgetInstance) {
         timeRange: range.timeRange,
         customStartDate: range.customStartDate,
         customEndDate: range.customEndDate,
-        formatDate: data.formatDate,
+        formatDate: data.chartFormatDate,
         appCurrency: data.appCurrency,
         getPrice: data.getPrice,
         chartColors: data.chartColors,
@@ -317,7 +318,7 @@ export function useWidgetData(widget: DashboardWidgetInstance) {
     return buildNetWorthChartFromSeries({
       series,
       filteredAccounts: selectedAccounts,
-      formatDate: data.formatDate,
+      formatDate: data.chartFormatDate,
       chartColors: data.chartColors,
       currentNetWorth: netWorth,
       totalAssetsValue: assets,
@@ -333,7 +334,7 @@ export function useWidgetData(widget: DashboardWidgetInstance) {
     range.timeRange,
     range.customStartDate,
     range.customEndDate,
-    data.formatDate,
+    data.chartFormatDate,
     data.appCurrency,
     data.getPrice,
     data.chartColors,
@@ -351,8 +352,8 @@ export function useWidgetData(widget: DashboardWidgetInstance) {
         timeRange: range.timeRange,
         customStartDate: range.customStartDate,
         customEndDate: range.customEndDate,
-        formatDate: data.formatDate,
-        locale: data.locale,
+        formatDate: data.chartFormatDate,
+        language: data.language,
         accountMap: data.accountMap,
         appCurrency: data.appCurrency,
         getPrice: data.getPrice,
@@ -362,8 +363,8 @@ export function useWidgetData(widget: DashboardWidgetInstance) {
     }
     return buildIncomeVsExpensesFromSeries({
       series,
-      formatDate: data.formatDate,
-      locale: data.locale,
+      formatDate: data.chartFormatDate,
+      language: data.language,
       chartColors: data.chartColors,
       t,
     });
@@ -375,8 +376,8 @@ export function useWidgetData(widget: DashboardWidgetInstance) {
     range.timeRange,
     range.customStartDate,
     range.customEndDate,
-    data.formatDate,
-    data.locale,
+    data.chartFormatDate,
+    data.language,
     data.accountMap,
     data.appCurrency,
     data.getPrice,

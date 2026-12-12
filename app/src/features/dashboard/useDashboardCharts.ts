@@ -21,7 +21,7 @@ interface UseDashboardChartsArgs {
   filteredAccounts: Account[];
   formatDate: (date: string) => string;
   formatNumber: ChartFormatNumber;
-  locale: string;
+  language: string;
   isDark: boolean;
   chartColors: ChartColors;
   currentNetWorth: number;
@@ -35,7 +35,7 @@ export function useDashboardCharts({
   filteredAccounts,
   formatDate,
   formatNumber,
-  locale,
+  language,
   isDark,
   chartColors,
   currentNetWorth,
@@ -84,11 +84,11 @@ export function useDashboardCharts({
       buildIncomeVsExpensesFromSeries({
         series,
         formatDate,
-        locale,
+        language,
         chartColors,
         t,
       }),
-    [series, formatDate, locale, chartColors, t],
+    [series, formatDate, language, chartColors, t],
   );
 
   const doughnutOptions = useMemo<ChartOptions<"doughnut">>(

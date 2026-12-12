@@ -25,7 +25,7 @@ interface BuildIncomeVsExpensesDataArgs {
   customStartDate: Date;
   customEndDate: Date;
   formatDate: (date: string) => string;
-  locale: string;
+  language: string;
   accountMap: Record<string | number, Account>;
   appCurrency: string;
   getPrice: GetPriceFn;
@@ -39,7 +39,7 @@ export function buildIncomeVsExpensesData({
   customStartDate,
   customEndDate,
   formatDate,
-  locale,
+  language,
   accountMap,
   appCurrency,
   getPrice,
@@ -54,7 +54,7 @@ export function buildIncomeVsExpensesData({
     customEndDate,
     filteredTransactions,
     formatDate,
-    locale,
+    language,
   );
 
   const incomeData: number[] = Array.from({ length: keys.length }, () => 0);
@@ -109,7 +109,7 @@ export function buildIncomeVsExpensesData({
 function bucketLabels(
   keys: string[],
   formatDate: (date: string) => string,
-  locale: string,
+  language: string,
 ): string[] {
   if (keys.every((key) => key.length > 7)) return keys.map(formatDate);
   const first = keys[0] ?? "";
@@ -122,14 +122,14 @@ function bucketLabels(
     const date = new Date(year, month - 1, 1);
     const options: Intl.DateTimeFormatOptions = { month: "short" };
     if (monthsDiff >= 12) options.year = "numeric";
-    return date.toLocaleDateString(locale, options);
+    return date.toLocaleDateString(language, options);
   });
 }
 
 interface BuildIncomeVsExpensesFromSeriesArgs {
   series: DashboardChartSeries | null;
   formatDate: (date: string) => string;
-  locale: string;
+  language: string;
   chartColors: ChartColors;
   t: TFunction;
 }
@@ -137,14 +137,14 @@ interface BuildIncomeVsExpensesFromSeriesArgs {
 export function buildIncomeVsExpensesFromSeries({
   series,
   formatDate,
-  locale,
+  language,
   chartColors,
   t,
 }: BuildIncomeVsExpensesFromSeriesArgs): IncomeVsExpensesChartData | null {
   if (!series || series.incomeExpense.length === 0) return null;
   const keys = series.incomeExpense.map((bucket) => bucket.key);
   return {
-    labels: bucketLabels(keys, formatDate, locale),
+    labels: bucketLabels(keys, formatDate, language),
     datasets: [
       {
         label: t("dashboard.income"),
