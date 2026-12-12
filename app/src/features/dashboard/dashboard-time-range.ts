@@ -202,7 +202,7 @@ export function computeIncomeExpenseBuckets(
   customEndDate: Date,
   filteredTransactions: Transaction[],
   formatDate: (date: string) => string,
-  locale: string,
+  language: string,
 ): IncomeExpenseBuckets {
   const now = new Date();
   const keys: string[] = [];
@@ -260,7 +260,7 @@ export function computeIncomeExpenseBuckets(
         (end.getFullYear() - start.getFullYear()) * 12 +
         (end.getMonth() - start.getMonth());
       if (monthsDiff >= 12) opts.year = "numeric";
-      labels.push(d.toLocaleDateString(locale, opts));
+      labels.push(d.toLocaleDateString(language, opts));
       d.setMonth(d.getMonth() + 1);
     }
   }

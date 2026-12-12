@@ -109,9 +109,13 @@ function mockDashboardInvoke(
 vi.mock("../../../hooks/useIsDark", () => ({ default: () => false }));
 
 vi.mock("react-chartjs-2", () => ({
-  Line: () => <div data-testid="line-chart">Line Chart</div>,
+  Line: ({ data }: { data: { labels: string[] } }) => (
+    <div data-testid="line-chart">{data.labels.join("|")}</div>
+  ),
   Doughnut: () => <div data-testid="doughnut-chart">Doughnut Chart</div>,
-  Bar: () => <div data-testid="bar-chart">Bar Chart</div>,
+  Bar: ({ data }: { data: { labels: string[] } }) => (
+    <div data-testid="bar-chart">{data.labels.join("|")}</div>
+  ),
 }));
 
 vi.mock("chart.js", () => ({
@@ -128,9 +132,9 @@ vi.mock("chart.js", () => ({
   BarElement: {},
 }));
 
-vi.mock("../../../utils/format", () => ({
+vi.mock("../../../utils/format", async (importOriginal) => ({
+  ...((await importOriginal()) as typeof import("../../../utils/format")),
   useFormatNumber: () => (val: number) => `fmt-${String(val)}`,
-  useFormatDate: () => (_date: unknown) => "formatted-date",
   getDatePickerFormat: () => "yyyy-MM-dd",
   parseCalendarDate: (value: string) => {
     const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
@@ -174,10 +178,48 @@ describe("Dashboard extended", () => {
       firstDayOfWeek: 0,
       currency: "USD",
       locale: "en-US",
+      uiLanguage: "en",
     });
     localStorage.clear();
     useDashboardPreferencesStore.getState().resetAll();
     useConfirmStore.setState({ isOpen: false, resolve: null });
+  });
+
+  it("uses the UI language for chart months independently of number locale", async () => {
+    useNumberFormatStore.setState({
+      locale: "de-DE",
+      uiLanguage: "en",
+      dateFormat: "MMMM D, YYYY",
+    });
+    mockDashboardInvoke((cmd) => {
+      if (cmd === "get_dashboard_chart_series") {
+        return Promise.resolve({
+          ...sampleSeries,
+          dates: ["2024-03-15"],
+          incomeExpense: [{ key: "2024-03", income: 2000, expenses: 50 }],
+        });
+      }
+    });
+
+    render(<Dashboard accounts={sampleAccounts} />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("line-chart")).toHaveTextContent("March");
+      expect(screen.getByTestId("bar-chart")).toHaveTextContent("Mar");
+    });
+
+    act(() => useNumberFormatStore.setState({ uiLanguage: "es" }));
+    expect(screen.getByTestId("line-chart")).toHaveTextContent("marzo");
+    expect(screen.getByTestId("bar-chart")).toHaveTextContent("mar");
+
+    act(() =>
+      useNumberFormatStore.setState({
+        locale: "en-US",
+        dateFormat: "DD.MM.YYYY",
+      }),
+    );
+    expect(screen.getByTestId("line-chart")).toHaveTextContent("15.03.2024");
+    expect(screen.getByTestId("bar-chart")).toHaveTextContent("mar");
   });
 
   it("shows empty state when there are no transactions", async () => {

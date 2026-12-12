@@ -164,7 +164,7 @@ describe("dashboard chart data builders", () => {
       customStartDate: new Date("2024-01-01"),
       customEndDate: new Date("2024-12-31"),
       formatDate: (d) => d,
-      locale: "en-US",
+      language: "en-US",
       accountMap: { 1: accounts[0]! },
       appCurrency: "USD",
       getPrice,
@@ -184,6 +184,59 @@ describe("dashboard chart data builders", () => {
     expect(incomeTotal).toBe(100);
     expect(expenseTotal).toBe(40);
   });
+
+  it.each(["en", "es"])(
+    "localizes monthly and daily labels in both chart data paths (%s)",
+    (language) => {
+      const month = new Date(2024, 2, 1);
+      const formatDate = (date: string) => `day:${date}`;
+      const series: DashboardChartSeries = {
+        dates: [],
+        totals: [],
+        accounts: [],
+        incomeExpense: [{ key: "2024-03", income: 100, expenses: 0 }],
+        categories: [],
+        tickers: [],
+        bucket: "month",
+      };
+      const monthly = buildIncomeVsExpensesFromSeries({
+        series,
+        formatDate,
+        language,
+        chartColors,
+        t,
+      });
+      const filtered = buildIncomeVsExpensesData({
+        filteredTransactions: transactions,
+        timeRange: "CUSTOM",
+        customStartDate: month,
+        customEndDate: new Date(2024, 3, 30),
+        formatDate,
+        language,
+        accountMap: { 1: accounts[0]! },
+        appCurrency: "USD",
+        getPrice,
+        chartColors,
+        t,
+      });
+      const expected = month.toLocaleDateString(language, { month: "short" });
+      expect(monthly!.labels[0]).toBe(expected);
+      expect(filtered!.labels[0]).toBe(expected);
+
+      const daily = buildIncomeVsExpensesFromSeries({
+        series: {
+          ...series,
+          bucket: "day",
+          incomeExpense: [{ key: "2024-03-15", income: 100, expenses: 0 }],
+        },
+        formatDate,
+        language,
+        chartColors,
+        t,
+      });
+      expect(daily!.labels).toEqual(["day:2024-03-15"]);
+    },
+  );
 
   it("builds the standard charts from aggregate series", () => {
     const series: DashboardChartSeries = {
@@ -220,7 +273,7 @@ describe("dashboard chart data builders", () => {
     const income = buildIncomeVsExpensesFromSeries({
       series,
       formatDate: (date) => date,
-      locale: "en-US",
+      language: "en-US",
       chartColors,
       t,
     });

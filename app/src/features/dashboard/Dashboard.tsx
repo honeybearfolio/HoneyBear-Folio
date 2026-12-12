@@ -44,8 +44,9 @@ export default function Dashboard({
     dateFormat,
     firstDayOfWeek,
     currency: appCurrency,
-    locale,
+    uiLanguage,
   } = useNumberFormat();
+  const chartFormatDate = useFormatDate(uiLanguage);
 
   const {
     accounts,
@@ -106,9 +107,9 @@ export default function Dashboard({
   } = useDashboardCharts({
     series: chartSeries,
     filteredAccounts,
-    formatDate,
+    formatDate: chartFormatDate,
     formatNumber,
-    locale,
+    language: uiLanguage,
     isDark,
     chartColors,
     currentNetWorth,
@@ -131,8 +132,9 @@ export default function Dashboard({
       getPrice,
       accountMap,
       formatDate,
+      chartFormatDate,
       formatNumber,
-      locale,
+      language: uiLanguage,
       appCurrency,
       isDark,
       chartColors,
@@ -154,8 +156,9 @@ export default function Dashboard({
       getPrice,
       accountMap,
       formatDate,
+      chartFormatDate,
       formatNumber,
-      locale,
+      uiLanguage,
       appCurrency,
       isDark,
       chartColors,

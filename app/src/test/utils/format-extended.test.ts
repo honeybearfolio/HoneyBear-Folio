@@ -154,6 +154,19 @@ describe("format hooks", () => {
     expect(result.current("2024-01-02")).toBe("2024-01-02");
   });
 
+  it("can format chart dates in a different language without changing the default", () => {
+    useNumberFormatStore.setState({
+      locale: "de-DE",
+      dateFormat: "MMMM D, YYYY",
+    });
+    const { result } = renderHook(() => ({
+      regular: useFormatDate(),
+      chart: useFormatDate("es"),
+    }));
+    expect(result.current.regular("2024-03-15")).toContain("März");
+    expect(result.current.chart("2024-03-15")).toContain("marzo");
+  });
+
   it("useParseNumber uses store locale", () => {
     const { result } = renderHook(() => useParseNumber());
     expect(result.current("1,234.56")).toBe(1234.56);
