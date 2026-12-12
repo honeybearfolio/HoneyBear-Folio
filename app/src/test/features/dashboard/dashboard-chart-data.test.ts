@@ -32,6 +32,7 @@ const chartColors = {
   grid: "rgba(0,0,0,0.1)",
   background: "#fff",
   tooltipBg: "#000",
+  tooltipBorder: "#888",
   tooltipText: "#fff",
   palette: ["rgb(59, 130, 246)", "rgb(16, 185, 129)"],
   piePalette: ["#123456", "#654321"],

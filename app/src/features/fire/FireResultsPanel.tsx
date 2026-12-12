@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useFormatNumber } from "../../utils/format";
 import MaskedNumber from "../../components/ui/MaskedNumber";
 import useChartColors from "../../hooks/useChartColors";
+import { chartTooltipStyle } from "../../utils/chartTooltip";
 import { scaledFontPx } from "../../utils/font-scale";
 import type { ChartData } from "chart.js";
 import type { MonteCarloResult } from "./fire-types";
@@ -162,11 +163,7 @@ export default function FireResultsPanel({
                   },
                 },
                 tooltip: {
-                  backgroundColor: chartColors.tooltipBg,
-                  titleColor: chartColors.tooltipText,
-                  bodyColor: chartColors.tooltipText,
-                  padding: 12,
-                  cornerRadius: 8,
+                  ...chartTooltipStyle(chartColors),
                   callbacks: {
                     labelColor: function (context) {
                       const dataset = context.dataset;

@@ -2,7 +2,10 @@ import { useState, useEffect, useMemo, useCallback } from "react";
 import { loadAllTransactions, rust } from "../../api/tauri-client";
 import { Copy, RefreshCw } from "lucide-react";
 import { useFormatNumber } from "../../utils/format";
-import { createDoughnutSliceTooltipLabel } from "../../utils/chartTooltip";
+import {
+  chartTooltipStyle,
+  createDoughnutSliceTooltipLabel,
+} from "../../utils/chartTooltip";
 import { readFontScale, scaledFontPx } from "../../utils/font-scale";
 import MaskedNumber from "../../components/ui/MaskedNumber";
 import { ErrorState } from "../../components/ui/Skeleton";
@@ -167,13 +170,7 @@ export default function InvestmentDashboard() {
           display: false,
         },
         tooltip: {
-          backgroundColor: chartColors.tooltipBg,
-          titleColor: chartColors.tooltipText,
-          bodyColor: chartColors.tooltipText,
-          padding: 12,
-          cornerRadius: 8,
-          titleFont: { family: "Inter", size: scaledFontPx(13) },
-          bodyFont: { family: "Inter", size: scaledFontPx(12) },
+          ...chartTooltipStyle(chartColors),
           callbacks: {
             label: createDoughnutSliceTooltipLabel(formatNumber),
             labelColor: function (context: TooltipItem<"doughnut">) {

@@ -16,6 +16,7 @@ import type { ChartColors } from "../../hooks/useChartColors";
 import {
   createChartTooltipLabel,
   createDoughnutSliceTooltipLabel,
+  chartTooltipStyle,
   type ChartFormatNumber,
 } from "../../utils/chartTooltip";
 import { scaledFontPx } from "../../utils/font-scale";
@@ -49,18 +50,6 @@ function doughnutLegendLabels(isDark: boolean) {
       family: "Inter",
       size: scaledFontPx(12),
     },
-  };
-}
-
-function baseTooltipStyle(chartColors: ChartColors) {
-  return {
-    backgroundColor: chartColors.tooltipBg,
-    titleColor: chartColors.tooltipText,
-    bodyColor: chartColors.tooltipText,
-    padding: 12,
-    cornerRadius: 8,
-    titleFont: { family: "Inter", size: scaledFontPx(13) },
-    bodyFont: { family: "Inter", size: scaledFontPx(12) },
   };
 }
 
@@ -118,7 +107,7 @@ export function createDoughnutChartOptions(
         display: false,
       },
       tooltip: {
-        ...baseTooltipStyle(chartColors),
+        ...chartTooltipStyle(chartColors),
         callbacks: {
           label: createDoughnutSliceTooltipLabel(formatNumber),
           labelColor: (context) => doughnutLabelColor(context, chartColors),
@@ -148,7 +137,7 @@ export function createExpensesDoughnutChartOptions(
         display: false,
       },
       tooltip: {
-        ...baseTooltipStyle(chartColors),
+        ...chartTooltipStyle(chartColors),
         callbacks: {
           label: createDoughnutSliceTooltipLabel(formatNumber, (context) => {
             const num = Number(context.raw ?? 0);
@@ -186,7 +175,7 @@ export function createBarChartOptions(
       title: {
         display: false,
       },
-      tooltip: baseTooltipStyle(chartColors),
+      tooltip: chartTooltipStyle(chartColors),
     },
     scales: {
       y: {
@@ -255,7 +244,7 @@ export function createLineChartOptions(
       tooltip: {
         mode: "index" as const,
         intersect: false,
-        ...baseTooltipStyle(chartColors),
+        ...chartTooltipStyle(chartColors),
         displayColors: false,
         callbacks: {
           label: createChartTooltipLabel(formatNumber, {
