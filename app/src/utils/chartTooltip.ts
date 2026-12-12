@@ -1,5 +1,22 @@
 import type { ChartType, TooltipItem } from "chart.js";
 import type { NumberFormatOptions } from "./format";
+import type { ChartColors } from "../hooks/useChartColors";
+import { scaledFontPx } from "./font-scale";
+
+export function chartTooltipStyle(chartColors: ChartColors) {
+  return {
+    backgroundColor: chartColors.tooltipBg,
+    titleColor: chartColors.tooltipText,
+    bodyColor: chartColors.tooltipText,
+    footerColor: chartColors.tooltipText,
+    borderColor: chartColors.tooltipBorder,
+    borderWidth: 1,
+    padding: scaledFontPx(9),
+    cornerRadius: scaledFontPx(8),
+    titleFont: { family: "Inter", size: scaledFontPx(11) },
+    bodyFont: { family: "Inter", size: scaledFontPx(11) },
+  };
+}
 
 export type ChartFormatNumber = (
   value: unknown,

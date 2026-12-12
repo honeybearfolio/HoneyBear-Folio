@@ -19,6 +19,7 @@ const chartColors: ChartColors = {
   grid: "rgba(0,0,0,0.1)",
   background: "#fff",
   tooltipBg: "#000",
+  tooltipBorder: "#888",
   tooltipText: "#fff",
   palette: ["rgb(59, 130, 246)"],
   piePalette: ["rgb(59, 130, 246)"],
@@ -45,6 +46,25 @@ describe("dashboard-chart-config", () => {
     expect(options.plugins?.tooltip?.callbacks?.labelColor).toBeTypeOf(
       "function",
     );
+  });
+
+  it("uses the theme tooltip colors for each chart type", () => {
+    const options = [
+      createDoughnutChartOptions(false, formatNumber, chartColors),
+      createExpensesDoughnutChartOptions(false, formatNumber, chartColors),
+      createBarChartOptions(formatNumber, chartColors),
+      createLineChartOptions(formatNumber, chartColors),
+    ];
+    for (const chart of options) {
+      expect(chart.plugins?.tooltip).toMatchObject({
+        backgroundColor: chartColors.tooltipBg,
+        titleColor: chartColors.tooltipText,
+        bodyColor: chartColors.tooltipText,
+        footerColor: chartColors.tooltipText,
+        borderColor: chartColors.tooltipBorder,
+        borderWidth: 1,
+      });
+    }
   });
 
   it("createExpensesDoughnutChartOptions uses raw value extractor", () => {

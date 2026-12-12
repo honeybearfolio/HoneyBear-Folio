@@ -58,6 +58,7 @@ export interface ChartColors {
   background: string;
   tooltipBg: string;
   tooltipText: string;
+  tooltipBorder: string;
   palette: string[];
   piePalette: string[];
 }
@@ -83,23 +84,18 @@ export default function useChartColors(): ChartColors {
     const slate400 = getVal("--color-slate-400") || "#8c8582";
     const slate500 = getVal("--color-slate-500") || "#716a67";
     const slate600 = getVal("--color-slate-600") || "#615a57";
+    const slate700 = getVal("--color-slate-700") || "#514b49";
     const slate800 = getVal("--color-slate-800") || "#474240";
     const slate900 = getVal("--color-slate-900") || "#3e3a38";
-    const slate950 = getVal("--color-slate-950") || "#211f1e";
-
     // Standard financial colors (hardcoded as requested)
     const emerald500 = "#10b981";
     const rose500 = "#f43f5e";
 
-    // Tooltip colors for Chart.js (avoid hardcoded rgba across components)
-    const tooltipBg = isDark
-      ? isHighContrast
-        ? "rgba(0, 0, 0, 0.95)"
-        : "rgba(15, 23, 42, 0.9)"
-      : isHighContrast
-        ? "rgba(255, 255, 255, 0.98)"
-        : "rgba(255, 255, 255, 0.9)";
-    const tooltipText = isDark ? "#ffffff" : slate950;
+    const tooltipBg = isDark ? slate800 : "#ffffff";
+    const tooltipText = isDark
+      ? getVal("--color-slate-100") || "#e7e6e5"
+      : slate700;
+    const tooltipBorder = isDark ? slate600 : slate200;
 
     return {
       primary: brand500,
@@ -113,6 +109,7 @@ export default function useChartColors(): ChartColors {
       background: isDark ? slate900 : slate50,
       tooltipBg,
       tooltipText,
+      tooltipBorder,
       palette: [
         brand500,
         slate600,

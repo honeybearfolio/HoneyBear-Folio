@@ -42,26 +42,36 @@ describe("useChartColors", () => {
 
     expect(result.current.primary).toBe("#f98c07");
     expect(result.current.grid).toBe("#d2cfce");
-    expect(result.current.tooltipBg).toBe("rgba(255, 255, 255, 0.9)");
+    expect(result.current.tooltipBg).toBe("#ffffff");
+    expect(result.current.tooltipText).toBe("#514b49");
+    expect(result.current.tooltipBorder).toBe("#d2cfce");
     expect(result.current.palette).toHaveLength(8);
   });
 
   it("uses CSS variable values when present", () => {
     document.documentElement.style.setProperty("--color-brand-500", "#123456");
     document.documentElement.style.setProperty("--color-slate-600", "#654321");
+    document.documentElement.style.setProperty("--color-slate-700", "#343434");
+    document.documentElement.style.setProperty("--color-slate-200", "#dedede");
 
     const { result } = renderHook(() => useChartColors());
     expect(result.current.primary).toBe("#123456");
     expect(result.current.text).toBe("#654321");
+    expect(result.current.tooltipText).toBe("#343434");
+    expect(result.current.tooltipBorder).toBe("#dedede");
   });
 
   it("uses dark high-contrast tooltip and text colors", () => {
     mockUseIsDark.mockReturnValue(true);
     mockUseIsHighContrast.mockReturnValue(true);
+    document.documentElement.style.setProperty("--color-slate-800", "#1f1c1a");
+    document.documentElement.style.setProperty("--color-slate-100", "#f5f4f3");
+    document.documentElement.style.setProperty("--color-slate-600", "#7a7370");
 
     const { result } = renderHook(() => useChartColors());
-    expect(result.current.tooltipBg).toBe("rgba(0, 0, 0, 0.95)");
-    expect(result.current.tooltipText).toBe("#ffffff");
+    expect(result.current.tooltipBg).toBe("#1f1c1a");
+    expect(result.current.tooltipText).toBe("#f5f4f3");
+    expect(result.current.tooltipBorder).toBe("#7a7370");
   });
 
   it("uses dark non-high-contrast tooltip variant", () => {
@@ -69,7 +79,7 @@ describe("useChartColors", () => {
     mockUseIsHighContrast.mockReturnValue(false);
 
     const { result } = renderHook(() => useChartColors());
-    expect(result.current.tooltipBg).toBe("rgba(15, 23, 42, 0.9)");
+    expect(result.current.tooltipBg).toBe("#474240");
   });
 
   it("uses light high-contrast tooltip variant", () => {
@@ -77,7 +87,7 @@ describe("useChartColors", () => {
     mockUseIsHighContrast.mockReturnValue(true);
 
     const { result } = renderHook(() => useChartColors());
-    expect(result.current.tooltipBg).toBe("rgba(255, 255, 255, 0.98)");
+    expect(result.current.tooltipBg).toBe("#ffffff");
   });
 
   it.each([
