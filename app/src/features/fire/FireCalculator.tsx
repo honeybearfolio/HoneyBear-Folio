@@ -231,43 +231,47 @@ export default function FireCalculator() {
   async function fetchData() {
     setLoading(true);
     try {
-      const accounts = await rust.get_accounts({ targetCurrency: currency });
-      const transactions = await loadAllTransactions();
-
-      // Build holdings and first trade date
-      const { currentHoldings, firstTradeDate } =
-        await buildHoldingsFromTransactions(transactions);
-
-      // Fetch quotes for holdings once
-      const tickers = currentHoldings.map((h) => h.ticker);
-      let quotes: InvestmentQuote[] = [];
-      if (tickers.length > 0) {
-        quotes = await rust.get_stock_quotes({
-          tickers,
-        });
-      }
-
-      // Compute portfolio totals
-      const finalHoldings = await mergeHoldingsWithQuotes(
-        currentHoldings,
-        quotes,
-      );
+      const accountsTask = rust.get_accounts({ targetCurrency: currency });
+      const transactionsTask = loadAllTransactions();
+      // Same aggregation as the app shell: cash + holdings (FX-aware) + tracked assets - liabilities
+      const [
+        accounts,
+        transactions,
+        totalAssetsValue,
+        totalLiabilitiesValue,
+        marketValues,
+        portfolio,
+      ] = await Promise.all([
+        accountsTask,
+        transactionsTask,
+        rust
+          .get_total_assets_value({ targetCurrency: currency })
+          .catch(() => 0),
+        rust
+          .get_total_liabilities_value({ targetCurrency: currency })
+          .catch(() => 0),
+        accountsTask.then((accounts) =>
+          fetchMarketValuesForAccounts(accounts, currency),
+        ),
+        transactionsTask.then(async (transactions) => {
+          const { currentHoldings, firstTradeDate } =
+            await buildHoldingsFromTransactions(transactions);
+          const tickers = currentHoldings.map((h) => h.ticker);
+          const quotes: InvestmentQuote[] =
+            tickers.length > 0 ? await rust.get_stock_quotes({ tickers }) : [];
+          const finalHoldings = await mergeHoldingsWithQuotes(
+            currentHoldings,
+            quotes,
+          );
+          const totals = await computePortfolioTotals(finalHoldings);
+          return { firstTradeDate, ...totals };
+        }),
+      ]);
       const {
+        firstTradeDate,
         totalValue: totalPortfolioValue,
         totalCostBasis: totalPortfolioCostBasis,
-      } = await computePortfolioTotals(finalHoldings);
-
-      // Same aggregation as the app shell: cash + holdings (FX-aware) + tracked assets - liabilities
-      const [marketValues, totalAssetsValue, totalLiabilitiesValue] =
-        await Promise.all([
-          fetchMarketValuesForAccounts(accounts, currency),
-          rust
-            .get_total_assets_value({ targetCurrency: currency })
-            .catch(() => 0),
-          rust
-            .get_total_liabilities_value({ targetCurrency: currency })
-            .catch(() => 0),
-        ]);
+      } = portfolio;
       const totalBalance = await computeNetWorth(
         accounts,
         marketValues,

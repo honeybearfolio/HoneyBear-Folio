@@ -182,4 +182,43 @@ describe("fetchHoldingValuesForAccounts", () => {
     );
     expect(result["1"]?.AAPL).toBeCloseTo(1500);
   });
+
+  it("matches quote symbols case-insensitively and reuses the first matching symbol", async () => {
+    vi.mocked(invoke).mockImplementation((cmd: string, args?: unknown) => {
+      if (cmd === "get_account_holdings")
+        return Promise.resolve({
+          "1": { aApL: 2, MISSING: 1 },
+          "2": { AAPL: 3 },
+        });
+      if (cmd === "get_stock_quotes") {
+        const { tickers } = args as { tickers: string[] };
+        if (tickers.includes("EURUSD=X"))
+          return Promise.resolve([
+            { symbol: "EURUSD=X", regularMarketPrice: 2 },
+          ]);
+        return Promise.resolve([
+          { symbol: "AAPL", regularMarketPrice: 10, currency: "EUR" },
+          { symbol: "aapl", regularMarketPrice: 99, currency: "USD" },
+          { symbol: "AAPL", regularMarketPrice: 20, currency: "EUR" },
+        ]);
+      }
+      return Promise.resolve([]);
+    });
+
+    await expect(
+      fetchHoldingValuesForAccounts(
+        [
+          { id: 1, currency: "USD" },
+          { id: 2, currency: "USD" },
+        ],
+        "USD",
+      ),
+    ).resolves.toEqual({
+      "1": { aApL: 80, MISSING: null },
+      "2": { AAPL: 120 },
+    });
+    expect(invoke).toHaveBeenCalledWith("get_stock_quotes", {
+      tickers: ["EURUSD=X"],
+    });
+  });
 });
