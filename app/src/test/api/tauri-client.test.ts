@@ -501,12 +501,12 @@ describe("tauri-client", () => {
       expect(invoke).toHaveBeenCalledWith("get_llm_settings");
 
       await rust.set_llm_settings({
-        ollamaUrl: "http://localhost:11434",
-        ollamaModel: "llama3",
+        url: "http://localhost:11434/v1",
+        model: "llama3",
       });
       expect(invoke).toHaveBeenCalledWith("set_llm_settings", {
-        ollamaUrl: "http://localhost:11434",
-        ollamaModel: "llama3",
+        url: "http://localhost:11434/v1",
+        model: "llama3",
       });
 
       await rust.list_ollama_models();
@@ -514,6 +514,12 @@ describe("tauri-client", () => {
 
       await rust.check_ollama_connection();
       expect(invoke).toHaveBeenCalledWith("check_ollama_connection");
+
+      await rust.list_llm_models();
+      expect(invoke).toHaveBeenCalledWith("list_llm_models");
+
+      await rust.check_llm_connection();
+      expect(invoke).toHaveBeenCalledWith("check_llm_connection");
 
       await rust.get_conversations();
       expect(invoke).toHaveBeenCalledWith("get_conversations");

@@ -11,8 +11,8 @@ describe("ChatSetup", () => {
     // Default: no prior LLM settings, connection fails
     vi.mocked(invoke).mockImplementation((cmd: string) => {
       if (cmd === "get_llm_settings") return Promise.resolve({});
-      if (cmd === "check_ollama_connection") return Promise.resolve(false);
-      if (cmd === "list_ollama_models") return Promise.resolve([]);
+      if (cmd === "check_llm_connection") return Promise.resolve(false);
+      if (cmd === "list_llm_models") return Promise.resolve([]);
       if (cmd === "set_llm_settings") return Promise.resolve(null);
       return Promise.resolve(null);
     });
@@ -27,7 +27,7 @@ describe("ChatSetup", () => {
     render(<ChatSetup onComplete={onComplete} />);
     await waitFor(() => {
       expect(
-        screen.getByPlaceholderText("http://localhost:11434"),
+        screen.getByPlaceholderText("http://localhost:11434/v1"),
       ).toBeInTheDocument();
     });
   });
@@ -35,24 +35,26 @@ describe("ChatSetup", () => {
   it("pre-populates URL from stored LLM settings on mount", async () => {
     vi.mocked(invoke).mockImplementation((cmd: string) => {
       if (cmd === "get_llm_settings")
-        return Promise.resolve({ ollama_url: "http://my-server:11434" });
-      if (cmd === "check_ollama_connection") return Promise.resolve(false);
+        return Promise.resolve({ url: "http://my-server:11434/v1" });
+      if (cmd === "check_llm_connection") return Promise.resolve(false);
       return Promise.resolve(null);
     });
 
     render(<ChatSetup onComplete={onComplete} />);
 
     await waitFor(() => {
-      const input = screen.getByPlaceholderText("http://localhost:11434");
-      expect((input as HTMLInputElement).value).toBe("http://my-server:11434");
+      const input = screen.getByPlaceholderText("http://localhost:11434/v1");
+      expect((input as HTMLInputElement).value).toBe(
+        "http://my-server:11434/v1",
+      );
     });
   });
 
   it("advances to model step when connection check succeeds on mount", async () => {
     vi.mocked(invoke).mockImplementation((cmd: string) => {
       if (cmd === "get_llm_settings") return Promise.resolve({});
-      if (cmd === "check_ollama_connection") return Promise.resolve(true);
-      if (cmd === "list_ollama_models")
+      if (cmd === "check_llm_connection") return Promise.resolve(true);
+      if (cmd === "list_llm_models")
         return Promise.resolve([{ name: "llama3.2" }]);
       if (cmd === "set_llm_settings") return Promise.resolve(null);
       return Promise.resolve(null);
@@ -70,22 +72,24 @@ describe("ChatSetup", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByPlaceholderText("http://localhost:11434"),
+        screen.getByPlaceholderText("http://localhost:11434/v1"),
       ).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByText("Test connection"));
 
     await waitFor(() => {
-      expect(screen.getByText(/Cannot connect to Ollama/)).toBeInTheDocument();
+      expect(
+        screen.getByText(/Cannot connect to the LLM server/),
+      ).toBeInTheDocument();
     });
   });
 
   it("shows model list on model step", async () => {
     vi.mocked(invoke).mockImplementation((cmd: string) => {
       if (cmd === "get_llm_settings") return Promise.resolve({});
-      if (cmd === "check_ollama_connection") return Promise.resolve(true);
-      if (cmd === "list_ollama_models")
+      if (cmd === "check_llm_connection") return Promise.resolve(true);
+      if (cmd === "list_llm_models")
         return Promise.resolve([
           { name: "llama3.2", size: 2_000_000_000 },
           { name: "mistral", size: 4_000_000_000 },
@@ -105,8 +109,8 @@ describe("ChatSetup", () => {
   it("shows no-models message when connection succeeds but no models installed", async () => {
     vi.mocked(invoke).mockImplementation((cmd: string) => {
       if (cmd === "get_llm_settings") return Promise.resolve({});
-      if (cmd === "check_ollama_connection") return Promise.resolve(true);
-      if (cmd === "list_ollama_models") return Promise.resolve([]);
+      if (cmd === "check_llm_connection") return Promise.resolve(true);
+      if (cmd === "list_llm_models") return Promise.resolve([]);
       if (cmd === "set_llm_settings") return Promise.resolve(null);
       return Promise.resolve(null);
     });
@@ -121,8 +125,8 @@ describe("ChatSetup", () => {
   it("progresses to ready step after clicking Select a model", async () => {
     vi.mocked(invoke).mockImplementation((cmd: string) => {
       if (cmd === "get_llm_settings") return Promise.resolve({});
-      if (cmd === "check_ollama_connection") return Promise.resolve(true);
-      if (cmd === "list_ollama_models")
+      if (cmd === "check_llm_connection") return Promise.resolve(true);
+      if (cmd === "list_llm_models")
         return Promise.resolve([{ name: "llama3.2" }]);
       if (cmd === "set_llm_settings") return Promise.resolve(null);
       return Promise.resolve(null);
@@ -144,8 +148,8 @@ describe("ChatSetup", () => {
   it("calls onComplete when 'Get Started' is clicked", async () => {
     vi.mocked(invoke).mockImplementation((cmd: string) => {
       if (cmd === "get_llm_settings") return Promise.resolve({});
-      if (cmd === "check_ollama_connection") return Promise.resolve(true);
-      if (cmd === "list_ollama_models")
+      if (cmd === "check_llm_connection") return Promise.resolve(true);
+      if (cmd === "list_llm_models")
         return Promise.resolve([{ name: "llama3.2" }]);
       if (cmd === "set_llm_settings") return Promise.resolve(null);
       return Promise.resolve(null);
@@ -170,8 +174,8 @@ describe("ChatSetup", () => {
   it("goes back from model step to connect step", async () => {
     vi.mocked(invoke).mockImplementation((cmd: string) => {
       if (cmd === "get_llm_settings") return Promise.resolve({});
-      if (cmd === "check_ollama_connection") return Promise.resolve(true);
-      if (cmd === "list_ollama_models")
+      if (cmd === "check_llm_connection") return Promise.resolve(true);
+      if (cmd === "list_llm_models")
         return Promise.resolve([{ name: "llama3.2" }]);
       if (cmd === "set_llm_settings") return Promise.resolve(null);
       return Promise.resolve(null);
@@ -189,7 +193,7 @@ describe("ChatSetup", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByPlaceholderText("http://localhost:11434"),
+        screen.getByPlaceholderText("http://localhost:11434/v1"),
       ).toBeInTheDocument();
     });
   });

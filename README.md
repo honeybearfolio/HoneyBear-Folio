@@ -46,7 +46,7 @@
 - Privacy mode masks amounts and leaves the currency symbol visible.
 - The interface is available in English and Spanish.
 - Choose light, dark, high contrast, ink, or follow the system, and scale the type size.
-- An optional assistant uses [Ollama](https://ollama.com) on your computer. It can look up accounts, transactions, holdings, assets, and liabilities.
+- An optional assistant connects to an OpenAI-compatible API, including [Ollama](https://ollama.com) (`http://localhost:11434/v1` by default), LM Studio, vLLM, Unsloth, and OpenAI. It can look up accounts, transactions, holdings, assets, and liabilities.
 
 <p align="center">
   <img src="img/investments.png" alt="Investment dashboard with allocation, a performance heatmap, and holdings. Figures are sample data." width="920" />

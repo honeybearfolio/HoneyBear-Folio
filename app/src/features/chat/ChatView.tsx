@@ -266,7 +266,7 @@ export default function ChatView() {
   const [editTitleValue, setEditTitleValue] = useState("");
   const [models, setModels] = useState<OllamaModel[]>([]);
   const [currentModel, setCurrentModel] = useState("");
-  const [ollamaUrl, setOllamaUrl] = useState("");
+  const [llmUrl, setLlmUrl] = useState("");
   const [thinkEnabled, setThinkEnabled] = useState(() => {
     try {
       return localStorage.getItem(STORAGE_KEYS.CHAT_THINK) === "true";
@@ -281,13 +281,13 @@ export default function ChatView() {
   useEffect(() => {
     void rust.get_llm_settings().then((_s) => {
       const s = _s;
-      const isConfigured = !!(s.ollama_model && s.ollama_model.length > 0);
+      const isConfigured = !!(s.model && s.model.length > 0);
       setConfigured(isConfigured);
-      if (s.ollama_model) setCurrentModel(s.ollama_model);
-      if (s.ollama_url) setOllamaUrl(s.ollama_url);
+      if (s.model) setCurrentModel(s.model);
+      if (s.url) setLlmUrl(s.url);
       if (isConfigured) {
         rust
-          .list_ollama_models()
+          .list_llm_models()
           .then((list) => {
             setModels(list);
           })
@@ -607,7 +607,7 @@ export default function ChatView() {
   async function handleModelChange(model: string | number) {
     setCurrentModel(String(model));
     try {
-      await rust.set_llm_settings({ ollamaUrl, ollamaModel: String(model) });
+      await rust.set_llm_settings({ url: llmUrl, model: String(model) });
     } catch {
       // ignore
     }

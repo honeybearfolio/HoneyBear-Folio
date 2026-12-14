@@ -8,8 +8,8 @@ vi.mock("../../../api/tauri-client", () => ({
   rust: {
     get_llm_settings: vi.fn(),
     set_llm_settings: vi.fn(),
-    check_ollama_connection: vi.fn(),
-    list_ollama_models: vi.fn(),
+    check_llm_connection: vi.fn(),
+    list_llm_models: vi.fn(),
     delete_all_conversations: vi.fn(),
   },
 }));
@@ -30,14 +30,16 @@ vi.mock("../../../components/ui/CustomSelect", () => ({
     onChange,
     options,
     placeholder,
+    "data-testid": dataTestId,
   }: {
     value: string;
     onChange: (v: string) => void;
     options: { value: string; label: string }[];
     placeholder?: string;
+    "data-testid"?: string;
   }) => (
     <select
-      data-testid="model-select"
+      data-testid={dataTestId ?? "model-select"}
       aria-label={placeholder}
       value={value}
       onChange={(e) => {
@@ -60,19 +62,19 @@ describe("LlmSettingsSection", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(rust.get_llm_settings).mockResolvedValue({
-      ollama_url: "http://localhost:11434",
-      ollama_model: "llama3.2",
+      url: "http://localhost:11434/v1",
+      model: "llama3.2",
     });
     vi.mocked(rust.set_llm_settings).mockResolvedValue(undefined);
-    vi.mocked(rust.check_ollama_connection).mockResolvedValue(false);
-    vi.mocked(rust.list_ollama_models).mockResolvedValue([]);
+    vi.mocked(rust.check_llm_connection).mockResolvedValue(false);
+    vi.mocked(rust.list_llm_models).mockResolvedValue([]);
     vi.mocked(rust.delete_all_conversations).mockResolvedValue(undefined);
   });
 
   it("loads stored LLM settings on mount", async () => {
     vi.mocked(rust.get_llm_settings).mockResolvedValue({
-      ollama_url: "http://my-server:11434",
-      ollama_model: "mistral",
+      url: "http://my-server:11434/v1",
+      model: "mistral",
     });
 
     render(
@@ -83,16 +85,44 @@ describe("LlmSettingsSection", () => {
     );
 
     await waitFor(() => {
-      const input = screen.getByDisplayValue("http://my-server:11434");
+      const input = screen.getByDisplayValue("http://my-server:11434/v1");
       expect(input).toBeInTheDocument();
     });
     expect(rust.get_llm_settings).toHaveBeenCalled();
   });
 
+  it("saves a compatible server URL and API key", async () => {
+    const user = userEvent.setup();
+    vi.mocked(rust.get_llm_settings).mockResolvedValueOnce({
+      url: "http://localhost:1234/v1",
+      model: "",
+    });
+    render(
+      <LlmSettingsSection
+        showTooltip={showTooltip}
+        hideTooltip={hideTooltip}
+      />,
+    );
+
+    await user.type(
+      screen.getByPlaceholderText("Optional (required by some servers)"),
+      "local-secret",
+    );
+    await user.click(screen.getByRole("button", { name: /Test connection/i }));
+
+    await waitFor(() => {
+      expect(rust.set_llm_settings).toHaveBeenLastCalledWith({
+        url: "http://localhost:1234/v1",
+        model: "",
+        apiKey: "local-secret",
+      });
+    });
+  });
+
   it("shows connected status and model list when test connection succeeds", async () => {
     const user = userEvent.setup();
-    vi.mocked(rust.check_ollama_connection).mockResolvedValue(true);
-    vi.mocked(rust.list_ollama_models).mockResolvedValue([
+    vi.mocked(rust.check_llm_connection).mockResolvedValue(true);
+    vi.mocked(rust.list_llm_models).mockResolvedValue([
       { name: "llama3.2" },
       { name: "mistral" },
     ]);
@@ -112,13 +142,13 @@ describe("LlmSettingsSection", () => {
     });
 
     expect(rust.set_llm_settings).toHaveBeenCalled();
-    expect(rust.check_ollama_connection).toHaveBeenCalled();
-    expect(rust.list_ollama_models).toHaveBeenCalled();
+    expect(rust.check_llm_connection).toHaveBeenCalled();
+    expect(rust.list_llm_models).toHaveBeenCalled();
   });
 
   it("shows not connected status when test connection fails", async () => {
     const user = userEvent.setup();
-    vi.mocked(rust.check_ollama_connection).mockResolvedValue(false);
+    vi.mocked(rust.check_llm_connection).mockResolvedValue(false);
 
     render(
       <LlmSettingsSection
@@ -132,6 +162,6 @@ describe("LlmSettingsSection", () => {
     await waitFor(() => {
       expect(screen.getByText("Not connected")).toBeInTheDocument();
     });
-    expect(rust.list_ollama_models).not.toHaveBeenCalled();
+    expect(rust.list_llm_models).not.toHaveBeenCalled();
   });
 });
