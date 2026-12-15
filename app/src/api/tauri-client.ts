@@ -449,8 +449,9 @@ export const rust = {
   get_llm_settings: (): Promise<LlmSettings> => callRust("get_llm_settings"),
 
   set_llm_settings: (args: {
-    ollamaUrl: string;
-    ollamaModel: string;
+    url?: string;
+    model?: string;
+    apiKey?: string;
   }): Promise<void> => callRust("set_llm_settings", args),
 
   list_ollama_models: (): Promise<OllamaModel[]> =>
@@ -458,6 +459,11 @@ export const rust = {
 
   check_ollama_connection: (): Promise<boolean> =>
     callRust("check_ollama_connection"),
+
+  list_llm_models: (): Promise<OllamaModel[]> => callRust("list_llm_models"),
+
+  check_llm_connection: (): Promise<boolean> =>
+    callRust("check_llm_connection"),
 
   get_conversations: (): Promise<Conversation[]> =>
     callRust("get_conversations"),

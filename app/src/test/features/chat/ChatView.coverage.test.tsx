@@ -71,10 +71,10 @@ function makeInvokeMock({
       if (cmd === "get_llm_settings")
         return Promise.resolve(
           configured
-            ? { ollama_model: "llama3.2", ollama_url: "http://localhost:11434" }
+            ? { model: "llama3.2", url: "http://localhost:11434/v1" }
             : {},
         );
-      if (cmd === "list_ollama_models") return Promise.resolve(models);
+      if (cmd === "list_llm_models") return Promise.resolve(models);
       if (cmd === "get_conversations") return Promise.resolve(conversations);
       if (cmd === "get_conversation_messages") return Promise.resolve(messages);
       if (cmd === "create_conversation")
@@ -160,11 +160,11 @@ describe("ChatView coverage", () => {
     vi.mocked(invoke).mockImplementation((cmd: string) => {
       if (cmd === "get_llm_settings") {
         return Promise.resolve({
-          ollama_model: "llama3.2",
-          ollama_url: "http://localhost:11434",
+          model: "llama3.2",
+          url: "http://localhost:11434/v1",
         });
       }
-      if (cmd === "list_ollama_models")
+      if (cmd === "list_llm_models")
         return Promise.resolve([{ name: "llama3.2" }]);
       if (cmd === "get_conversations") return Promise.resolve(conversations);
       if (cmd === "get_conversation_messages") {
@@ -214,8 +214,8 @@ describe("ChatView coverage", () => {
       expect(invoke).toHaveBeenCalledWith(
         "set_llm_settings",
         expect.objectContaining({
-          ollamaModel: "mistral",
-          ollamaUrl: "http://localhost:11434",
+          model: "mistral",
+          url: "http://localhost:11434/v1",
         }),
       );
     });
@@ -293,11 +293,11 @@ describe("ChatView coverage", () => {
     vi.mocked(invoke).mockImplementation((cmd: string) => {
       if (cmd === "get_llm_settings") {
         return Promise.resolve({
-          ollama_model: "llama3.2",
-          ollama_url: "http://localhost:11434",
+          model: "llama3.2",
+          url: "http://localhost:11434/v1",
         });
       }
-      if (cmd === "list_ollama_models")
+      if (cmd === "list_llm_models")
         return Promise.resolve([{ name: "llama3.2" }]);
       if (cmd === "get_conversations")
         return Promise.resolve([{ id: "c1", title: "Stream Chat" }]);
@@ -338,11 +338,11 @@ describe("ChatView coverage", () => {
     vi.mocked(invoke).mockImplementation((cmd: string) => {
       if (cmd === "get_llm_settings") {
         return Promise.resolve({
-          ollama_model: "llama3.2",
-          ollama_url: "http://localhost:11434",
+          model: "llama3.2",
+          url: "http://localhost:11434/v1",
         });
       }
-      if (cmd === "list_ollama_models")
+      if (cmd === "list_llm_models")
         return Promise.resolve([{ name: "llama3.2" }]);
       if (cmd === "get_conversations")
         return Promise.resolve([{ id: "c1", title: "Stop Chat" }]);

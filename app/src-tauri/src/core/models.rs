@@ -161,6 +161,18 @@ pub struct AppSettings {
     pub ollama_url: Option<String>,
     #[serde(default)]
     pub ollama_model: Option<String>,
+    #[serde(default)]
+    pub llm_provider: Option<String>,
+    #[serde(default)]
+    pub llm_api_key: Option<String>,
+    #[serde(default)]
+    pub openai_compatible_url: Option<String>,
+    #[serde(default)]
+    pub openai_compatible_model: Option<String>,
+    #[serde(default)]
+    pub llm_url: Option<String>,
+    #[serde(default)]
+    pub llm_model: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

@@ -1,13 +1,13 @@
 use crate::db_init;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::{json, Value};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::path::PathBuf;
 use tauri::{AppHandle, Emitter};
 
 use super::llm::{
-    build_system_prompt, build_tool_definitions, clear_cancelled, default_ollama_url,
-    get_conversation_messages_db, is_cancelled, ollama_api_url, save_message_db,
-    validate_ollama_base_url,
+    build_system_prompt, build_tool_definitions, clear_cancelled, current_llm_settings,
+    get_conversation_messages_db, is_cancelled, openai_api_url, save_message_db,
 };
 
 /// Payload emitted to the frontend for each streamed token.
@@ -52,35 +52,21 @@ struct LlmStatusEvent {
     status: String,
 }
 
-#[derive(Deserialize, Debug)]
-struct OllamaChatChunk {
-    #[serde(default)]
-    message: Option<OllamaMessage>,
+#[derive(Default)]
+struct OpenAiToolCallDelta {
+    id: Option<String>,
+    name: String,
+    arguments: String,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone)]
-struct OllamaMessage {
-    role: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    content: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    thinking: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    tool_calls: Option<Vec<OllamaToolCall>>,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone)]
-struct OllamaToolCall {
-    function: OllamaFunctionCall,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone)]
-struct OllamaFunctionCall {
+#[derive(Clone)]
+struct ToolInvocation {
+    id: Option<String>,
     name: String,
     arguments: Value,
 }
 
-/// Streams an LLM response from the Ollama backend for the given conversation.
+/// Streams an LLM response from the configured backend for the given conversation.
 #[tauri::command]
 pub async fn llm_chat(
     app_handle: AppHandle,
@@ -89,13 +75,12 @@ pub async fn llm_chat(
     think: Option<bool>,
 ) -> Result<(), String> {
     let settings = db_init::read_settings(&app_handle)?;
-    let base_url =
-        validate_ollama_base_url(&settings.ollama_url.unwrap_or_else(default_ollama_url))?
-            .to_string();
-    let model = settings
-        .ollama_model
-        .filter(|m| !m.is_empty())
-        .ok_or_else(|| "No Ollama model configured. Please set one in Settings.".to_string())?;
+    let config = current_llm_settings(&settings)?;
+    let base_url = config.url;
+    let model = config.model;
+    if model.is_empty() {
+        return Err("No LLM model configured. Please set one in Settings.".to_string());
+    }
 
     let db_path = db_init::get_db_path(&app_handle)?;
 
@@ -120,26 +105,12 @@ pub async fn llm_chat(
         "role": "system",
         "content": system_prompt,
     })];
-
-    for msg in &history {
-        let mut m = json!({ "role": msg.role });
-        if let Some(ref content) = msg.content {
-            m["content"] = json!(content);
-        }
-        if let Some(ref tc) = msg.tool_calls {
-            if let Ok(parsed) = serde_json::from_str::<Value>(tc) {
-                m["tool_calls"] = parsed;
-            }
-        }
-        if let Some(ref tcid) = msg.tool_call_id {
-            m["tool_call_id"] = json!(tcid);
-        }
-        messages.push(m);
-    }
+    messages.extend(build_history_messages(&history)?);
 
     let result = run_chat_loop(
         &app_handle,
         &base_url,
+        config.api_key.as_deref(),
         &model,
         &db_path,
         conversation_id,
@@ -162,10 +133,81 @@ pub async fn llm_chat(
     result
 }
 
+fn build_history_messages(history: &[super::llm::ChatMessage]) -> Result<Vec<Value>, String> {
+    let mut messages = Vec::with_capacity(history.len());
+    let mut openai_ids_for_legacy_tools: HashMap<String, VecDeque<String>> = HashMap::new();
+
+    for msg in history {
+        let mut message = json!({ "role": msg.role });
+        if let Some(content) = &msg.content {
+            message["content"] = json!(content);
+        }
+
+        if let Some(tool_calls) = &msg.tool_calls {
+            let calls: Value = serde_json::from_str(tool_calls)
+                .map_err(|e| format!("Invalid stored LLM tool calls: {e}"))?;
+            let calls = calls
+                .as_array()
+                .ok_or_else(|| "Stored LLM tool calls must be an array.".to_string())?;
+            let mut converted = Vec::with_capacity(calls.len());
+
+            for (index, call) in calls.iter().enumerate() {
+                let name = call["function"]["name"].as_str().ok_or_else(|| {
+                    "Stored LLM tool call is missing its function name.".to_string()
+                })?;
+                let raw_arguments = &call["function"]["arguments"];
+                let arguments = if let Some(arguments) = raw_arguments.as_str() {
+                    serde_json::from_str(arguments)
+                        .map_err(|e| format!("Invalid stored arguments for {name}: {e}"))?
+                } else {
+                    raw_arguments.clone()
+                };
+
+                let id = call["id"]
+                    .as_str()
+                    .map(str::to_string)
+                    .unwrap_or_else(|| format!("call_{}_{}", msg.id, index));
+                if call["id"].as_str().is_none() {
+                    openai_ids_for_legacy_tools
+                        .entry(name.to_string())
+                        .or_default()
+                        .push_back(id.clone());
+                }
+                converted.push(json!({
+                    "id": id,
+                    "type": "function",
+                    "function": {
+                        "name": name,
+                        "arguments": arguments.to_string(),
+                    }
+                }));
+            }
+            message["tool_calls"] = json!(converted);
+        }
+
+        if msg.role == "tool" {
+            if let Some(stored_id) = &msg.tool_call_id {
+                let id = openai_ids_for_legacy_tools
+                    .get_mut(stored_id)
+                    .and_then(VecDeque::pop_front)
+                    .unwrap_or_else(|| stored_id.clone());
+                message["tool_call_id"] = json!(id);
+            }
+        } else if let Some(tool_call_id) = &msg.tool_call_id {
+            message["tool_call_id"] = json!(tool_call_id);
+        }
+
+        messages.push(message);
+    }
+
+    Ok(messages)
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn run_chat_loop(
     app_handle: &AppHandle,
     base_url: &str,
+    api_key: Option<&str>,
     model: &str,
     db_path: &PathBuf,
     conversation_id: i64,
@@ -174,7 +216,7 @@ async fn run_chat_loop(
     think: bool,
 ) -> Result<(), String> {
     let client = reqwest::Client::new();
-    let url = ollama_api_url(base_url, "/api/chat")?;
+    let url = openai_api_url(base_url, "/chat/completions")?;
 
     for round in 0..10 {
         if is_cancelled(conversation_id) {
@@ -201,30 +243,35 @@ async fn run_chat_loop(
             },
         );
 
-        let body = json!({
+        let mut body = json!({
             "model": model,
             "messages": messages,
             "tools": tools,
             "stream": true,
-            "think": think,
         });
+        if think {
+            body["reasoning_effort"] = json!("high");
+        }
 
-        let resp = client
-            .post(&url)
-            .json(&body)
+        let mut request = client.post(&url).json(&body);
+        if let Some(key) = api_key.filter(|key| !key.is_empty()) {
+            request = request.bearer_auth(key);
+        }
+        let resp = request
             .send()
             .await
-            .map_err(|e| format!("Failed to connect to Ollama: {e}"))?;
+            .map_err(|e| format!("Failed to connect to the LLM server: {e}"))?;
 
         if !resp.status().is_success() {
             let status = resp.status();
             let text = resp.text().await.unwrap_or_default();
-            return Err(format!("Ollama returned {status}: {text}"));
+            return Err(format!("LLM server returned {status}: {text}"));
         }
 
         let mut full_content = String::new();
         let mut full_thinking = String::new();
-        let mut tool_calls: Vec<OllamaToolCall> = Vec::new();
+        let mut tool_calls: Vec<ToolInvocation> = Vec::new();
+        let mut openai_tool_calls: BTreeMap<usize, OpenAiToolCallDelta> = BTreeMap::new();
         let mut buffer = String::new();
 
         let mut first_token = true;
@@ -272,50 +319,88 @@ async fn run_chat_loop(
                     continue;
                 }
 
-                if let Ok(chunk_data) = serde_json::from_str::<OllamaChatChunk>(&line) {
-                    if let Some(ref msg) = chunk_data.message {
-                        if let Some(ref thinking) = msg.thinking {
-                            if !thinking.is_empty() {
-                                full_thinking.push_str(thinking);
-                                let _ = app_handle.emit(
-                                    "llm-thinking",
-                                    LlmThinkingEvent {
-                                        conversation_id,
-                                        token: thinking.clone(),
-                                    },
-                                );
-                            }
+                if let Some(data) = line.strip_prefix("data:").map(str::trim) {
+                    if data == "[DONE]" {
+                        continue;
+                    }
+                    let chunk_data: Value = serde_json::from_str(data)
+                        .map_err(|e| format!("Invalid response from LLM server: {e}"))?;
+                    if let Some(error) = chunk_data.get("error") {
+                        return Err(format!("LLM server error: {error}"));
+                    }
+                    let Some(delta) = chunk_data["choices"][0]["delta"].as_object() else {
+                        continue;
+                    };
+                    if let Some(thinking) = delta
+                        .get("reasoning_content")
+                        .or_else(|| delta.get("reasoning"))
+                        .and_then(Value::as_str)
+                        .filter(|s| !s.is_empty())
+                    {
+                        full_thinking.push_str(thinking);
+                        let _ = app_handle.emit(
+                            "llm-thinking",
+                            LlmThinkingEvent {
+                                conversation_id,
+                                token: thinking.to_string(),
+                            },
+                        );
+                    }
+                    if let Some(content) = delta.get("content").and_then(Value::as_str) {
+                        if !content.is_empty() {
+                            emit_chat_content(
+                                app_handle,
+                                conversation_id,
+                                content,
+                                &mut first_token,
+                                &mut full_content,
+                            );
                         }
-
-                        if let Some(ref content) = msg.content {
-                            if !content.is_empty() {
-                                if first_token {
-                                    first_token = false;
-                                    let _ = app_handle.emit(
-                                        "llm-status",
-                                        LlmStatusEvent {
-                                            conversation_id,
-                                            status: "generating".to_string(),
-                                        },
-                                    );
-                                }
-                                full_content.push_str(content);
-                                let _ = app_handle.emit(
-                                    "llm-token",
-                                    LlmTokenEvent {
-                                        conversation_id,
-                                        token: content.clone(),
-                                    },
-                                );
+                    }
+                    if let Some(calls) = delta.get("tool_calls").and_then(Value::as_array) {
+                        for call in calls {
+                            let Some(index) = call["index"].as_u64() else {
+                                continue;
+                            };
+                            let index = usize::try_from(index)
+                                .map_err(|e| format!("Invalid tool call index: {e}"))?;
+                            let entry = openai_tool_calls.entry(index).or_default();
+                            if let Some(id) = call["id"].as_str() {
+                                entry.id = Some(id.to_string());
                             }
-                        }
-
-                        if let Some(ref tcs) = msg.tool_calls {
-                            tool_calls.extend(tcs.clone());
+                            if let Some(name) = call["function"]["name"].as_str() {
+                                entry.name.push_str(name);
+                            }
+                            if let Some(arguments) = call["function"]["arguments"].as_str() {
+                                entry.arguments.push_str(arguments);
+                            }
                         }
                     }
                 }
             }
+        }
+
+        for (_, call) in openai_tool_calls {
+            let id = call
+                .id
+                .filter(|id| !id.is_empty())
+                .ok_or_else(|| format!("LLM tool call {} is missing its ID.", call.name))?;
+            if call.name.is_empty() {
+                return Err("LLM tool call is missing its function name.".to_string());
+            }
+            let argument_text = if call.arguments.trim().is_empty() {
+                "{}"
+            } else {
+                &call.arguments
+            };
+            let arguments = serde_json::from_str(argument_text).map_err(|e| {
+                format!("LLM returned invalid tool arguments for {}: {e}", call.name)
+            })?;
+            tool_calls.push(ToolInvocation {
+                id: Some(id),
+                name: call.name,
+                arguments,
+            });
         }
 
         if !tool_calls.is_empty() {
@@ -326,7 +411,18 @@ async fn run_chat_loop(
                     status: "querying_tools".to_string(),
                 },
             );
-            let tc_json = serde_json::to_string(&tool_calls).unwrap_or_default();
+            let stored_tool_calls = json!(tool_calls
+                .iter()
+                .map(|call| json!({
+                    "id": call.id,
+                    "type": "function",
+                    "function": {
+                        "name": call.name,
+                        "arguments": call.arguments.to_string(),
+                    }
+                }))
+                .collect::<Vec<_>>());
+            let tc_json = serde_json::to_string(&stored_tool_calls).map_err(|e| e.to_string())?;
             save_message_db(
                 db_path,
                 conversation_id,
@@ -349,12 +445,11 @@ async fn run_chat_loop(
             if !full_content.is_empty() {
                 assistant_msg["content"] = json!(full_content);
             }
-            assistant_msg["tool_calls"] =
-                serde_json::to_value(&tool_calls).map_err(|e| e.to_string())?;
+            assistant_msg["tool_calls"] = stored_tool_calls;
             messages.push(assistant_msg);
 
             for tc in &tool_calls {
-                let tool_name = &tc.function.name;
+                let tool_name = &tc.name;
                 let _ = app_handle.emit(
                     "llm-tool-call",
                     LlmToolCallEvent {
@@ -367,7 +462,7 @@ async fn run_chat_loop(
                     &client,
                     db_path,
                     tool_name,
-                    &tc.function.arguments,
+                    &tc.arguments,
                 )
                 .await
                 {
@@ -381,14 +476,18 @@ async fn run_chat_loop(
                     "tool",
                     Some(&result),
                     None,
-                    Some(tool_name),
+                    Some(tc.id.as_deref().unwrap_or(tool_name)),
                     None,
                 )?;
 
-                messages.push(json!({
+                let mut tool_message = json!({
                     "role": "tool",
                     "content": result,
-                }));
+                });
+                if let Some(id) = &tc.id {
+                    tool_message["tool_call_id"] = json!(id);
+                }
+                messages.push(tool_message);
             }
 
             full_content = String::new();
@@ -429,4 +528,89 @@ async fn run_chat_loop(
     }
 
     Err("Too many tool call rounds — aborting to prevent infinite loop.".to_string())
+}
+
+fn emit_chat_content(
+    app_handle: &AppHandle,
+    conversation_id: i64,
+    content: &str,
+    first_token: &mut bool,
+    full_content: &mut String,
+) {
+    if *first_token {
+        *first_token = false;
+        let _ = app_handle.emit(
+            "llm-status",
+            LlmStatusEvent {
+                conversation_id,
+                status: "generating".to_string(),
+            },
+        );
+    }
+
+    full_content.push_str(content);
+    let _ = app_handle.emit(
+        "llm-token",
+        LlmTokenEvent {
+            conversation_id,
+            token: content.to_string(),
+        },
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::build_history_messages;
+    use crate::core::llm::ChatMessage;
+    use serde_json::json;
+
+    fn message(role: &str, tool_calls: Option<&str>, tool_call_id: Option<&str>) -> ChatMessage {
+        ChatMessage {
+            id: 7,
+            conversation_id: 1,
+            role: role.to_string(),
+            content: None,
+            tool_calls: tool_calls.map(str::to_string),
+            tool_call_id: tool_call_id.map(str::to_string),
+            created_at: String::new(),
+            thinking: None,
+        }
+    }
+
+    #[test]
+    fn history_conversion_keeps_legacy_ollama_tool_results_linked_for_openai() {
+        let history = vec![
+            message(
+                "assistant",
+                Some(r#"[{"function":{"name":"get_accounts","arguments":{}}}]"#),
+                None,
+            ),
+            message("tool", None, Some("get_accounts")),
+        ];
+
+        let converted = build_history_messages(&history).unwrap();
+        let call_id = converted[0]["tool_calls"][0]["id"].as_str().unwrap();
+        assert_eq!(converted[1]["tool_call_id"], json!(call_id));
+        assert_eq!(converted[0]["tool_calls"][0]["function"]["arguments"], "{}");
+    }
+
+    #[test]
+    fn history_conversion_keeps_openai_tool_call_ids() {
+        let history = vec![
+            message(
+                "assistant",
+                Some(
+                    r#"[{"id":"call-1","type":"function","function":{"name":"get_accounts","arguments":"{}"}}]"#,
+                ),
+                None,
+            ),
+            message("tool", None, Some("call-1")),
+        ];
+
+        let converted = build_history_messages(&history).unwrap();
+        assert_eq!(converted[0]["tool_calls"][0]["id"], "call-1");
+        assert_eq!(converted[0]["tool_calls"][0]["function"]["arguments"], "{}");
+        assert_eq!(converted[1]["tool_call_id"], "call-1");
+        assert!(converted[1].get("tool_name").is_none());
+    }
 }

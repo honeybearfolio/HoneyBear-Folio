@@ -197,8 +197,9 @@ export interface MonteCarloResult {
 // ---------------------------------------------------------------------------
 
 export interface LlmSettings {
-  ollama_url?: string;
-  ollama_model?: string;
+  url?: string;
+  model?: string;
+  api_key?: string | null;
 }
 
 export interface OllamaModel {

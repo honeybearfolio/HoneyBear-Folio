@@ -1,4 +1,5 @@
 use crate::db_init;
+use crate::AppSettings;
 use chrono::Utc;
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
@@ -16,8 +17,9 @@ static CANCELLED: std::sync::LazyLock<Mutex<HashSet<i64>>> =
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct LlmSettings {
-    pub ollama_url: String,
-    pub ollama_model: String,
+    pub url: String,
+    pub model: String,
+    pub api_key: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -49,8 +51,60 @@ pub struct ChatMessage {
 
 // ── Settings Commands ───────────────────────────────────────────────
 
-pub(crate) fn default_ollama_url() -> String {
-    "http://localhost:11434".to_string()
+pub(crate) fn default_llm_url() -> String {
+    "http://localhost:11434/v1".to_string()
+}
+
+pub(crate) fn current_llm_settings(settings: &AppSettings) -> Result<LlmSettings, String> {
+    if settings.llm_url.is_none() {
+        if let Some(provider) = settings.llm_provider.as_deref() {
+            if !matches!(provider, "ollama" | "openai-compatible") {
+                return Err(format!("Unsupported legacy LLM provider: {provider}"));
+            }
+        }
+    }
+
+    let (url, model) = if let Some(url) = &settings.llm_url {
+        (url.clone(), settings.llm_model.clone().unwrap_or_default())
+    } else if settings.llm_provider.as_deref() == Some("openai-compatible") {
+        (
+            settings
+                .openai_compatible_url
+                .clone()
+                .or_else(|| settings.ollama_url.clone())
+                .unwrap_or_else(default_llm_url),
+            settings
+                .openai_compatible_model
+                .clone()
+                .or_else(|| settings.ollama_model.clone())
+                .unwrap_or_default(),
+        )
+    } else {
+        let legacy_url = settings
+            .ollama_url
+            .as_deref()
+            .unwrap_or("http://localhost:11434");
+        let mut url = validate_ollama_base_url(legacy_url)?;
+        url.set_path("/v1");
+        (
+            url.to_string(),
+            settings.ollama_model.clone().unwrap_or_default(),
+        )
+    };
+
+    let api_key = if settings.llm_url.is_some()
+        || settings.llm_provider.as_deref() == Some("openai-compatible")
+    {
+        settings.llm_api_key.clone()
+    } else {
+        None
+    };
+
+    Ok(LlmSettings {
+        url,
+        model,
+        api_key,
+    })
 }
 
 pub(crate) fn validate_ollama_base_url(base_url: &str) -> Result<reqwest::Url, String> {
@@ -89,92 +143,153 @@ pub(crate) fn validate_ollama_base_url(base_url: &str) -> Result<reqwest::Url, S
     Ok(parsed)
 }
 
-pub(crate) fn ollama_api_url(base_url: &str, endpoint: &str) -> Result<String, String> {
-    let mut parsed = validate_ollama_base_url(base_url)?;
-    parsed.set_path(endpoint);
+pub(crate) fn validate_openai_base_url(base_url: &str) -> Result<reqwest::Url, String> {
+    let trimmed = base_url.trim();
+    if trimmed.is_empty() {
+        return Err("LLM URL cannot be empty.".to_string());
+    }
+
+    let parsed = reqwest::Url::parse(trimmed).map_err(|_| {
+        "Invalid LLM URL. Please provide a valid absolute URL (for example: http://localhost:1234/v1)."
+            .to_string()
+    })?;
+
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return Err(
+            "Invalid LLM URL scheme. Only http:// or https:// URLs are allowed.".to_string(),
+        );
+    }
+
+    if parsed.host_str().is_none() {
+        return Err("Invalid LLM URL host.".to_string());
+    }
+
+    if parsed.query().is_some()
+        || parsed.fragment().is_some()
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+    {
+        return Err(
+            "Invalid LLM URL. Do not include credentials, a query, or a fragment.".to_string(),
+        );
+    }
+
+    Ok(parsed)
+}
+
+pub(crate) fn openai_api_url(base_url: &str, endpoint: &str) -> Result<String, String> {
+    let mut parsed = validate_openai_base_url(base_url)?;
+    let path = format!("{}{}", parsed.path().trim_end_matches('/'), endpoint);
+    parsed.set_path(&path);
     Ok(parsed.to_string())
 }
 
-/// Retrieves the current Ollama URL and model settings.
+/// Retrieves the current LLM server URL, model, and API key settings.
 #[tauri::command]
 pub fn get_llm_settings(app_handle: AppHandle) -> Result<LlmSettings, String> {
     let settings = db_init::read_settings(&app_handle)?;
-    Ok(LlmSettings {
-        ollama_url: settings.ollama_url.unwrap_or_else(default_ollama_url),
-        ollama_model: settings.ollama_model.unwrap_or_default(),
-    })
+    current_llm_settings(&settings)
 }
 
-/// Sets and validates the Ollama server URL and model configuration.
+/// Sets and validates the OpenAI-compatible server URL, model, and API key.
 #[tauri::command]
 pub fn set_llm_settings(
     app_handle: AppHandle,
-    ollama_url: String,
-    ollama_model: String,
+    url: Option<String>,
+    model: Option<String>,
+    api_key: Option<String>,
 ) -> Result<(), String> {
-    let normalized_ollama_url = validate_ollama_base_url(&ollama_url)?.to_string();
     let mut settings = db_init::read_settings(&app_handle)?;
-    settings.ollama_url = Some(normalized_ollama_url);
-    settings.ollama_model = Some(ollama_model);
+    let current = current_llm_settings(&settings)?;
+    let configured_url = url.unwrap_or(current.url);
+    settings.llm_url = Some(validate_openai_base_url(&configured_url)?.to_string());
+    if let Some(model) = model {
+        settings.llm_model = Some(model);
+    } else if settings.llm_model.is_none() {
+        settings.llm_model = Some(current.model);
+    }
+    if let Some(key) = api_key {
+        let trimmed = key.trim();
+        settings.llm_api_key = (!trimmed.is_empty()).then(|| trimmed.to_string());
+    }
     db_init::write_settings(&app_handle, &settings)?;
     Ok(())
 }
 
-/// Fetches the list of available models from an Ollama server base URL.
-pub(crate) async fn fetch_ollama_models(base_url: &str) -> Result<Vec<OllamaModel>, String> {
-    let url = ollama_api_url(base_url, "/api/tags")?;
-
-    let resp = reqwest::get(&url)
+pub(crate) async fn fetch_openai_models(
+    base_url: &str,
+    api_key: Option<&str>,
+) -> Result<Vec<OllamaModel>, String> {
+    let url = openai_api_url(base_url, "/models")?;
+    let client = reqwest::Client::new();
+    let mut request = client.get(&url);
+    if let Some(key) = api_key.filter(|key| !key.is_empty()) {
+        request = request.bearer_auth(key);
+    }
+    let response = request
+        .send()
         .await
-        .map_err(|e| format!("Failed to connect to Ollama: {e}"))?;
+        .map_err(|e| format!("Failed to connect to the LLM server: {e}"))?;
 
-    let body: Value = resp
+    if !response.status().is_success() {
+        let status = response.status();
+        let text = response.text().await.unwrap_or_default();
+        return Err(format!("LLM server returned {status}: {text}"));
+    }
+
+    let body: Value = response
         .json()
         .await
-        .map_err(|e| format!("Invalid response from Ollama: {e}"))?;
-
-    Ok(parse_ollama_models(&body))
+        .map_err(|e| format!("Invalid response from the LLM server: {e}"))?;
+    Ok(parse_openai_models(&body))
 }
 
-pub(crate) fn parse_ollama_models(body: &Value) -> Vec<OllamaModel> {
-    body["models"]
+pub(crate) fn parse_openai_models(body: &Value) -> Vec<OllamaModel> {
+    body["data"]
         .as_array()
-        .unwrap_or(&vec![])
-        .iter()
-        .map(|m| OllamaModel {
-            name: m["name"].as_str().unwrap_or("").to_string(),
-            size: m["size"].as_u64(),
-            modified_at: m["modified_at"].as_str().map(String::from),
+        .map(|models| {
+            models
+                .iter()
+                .filter_map(|model| {
+                    model["id"].as_str().map(|name| OllamaModel {
+                        name: name.to_string(),
+                        size: None,
+                        modified_at: None,
+                    })
+                })
+                .collect()
         })
-        .collect()
+        .unwrap_or_default()
 }
 
-/// Returns whether the Ollama server at `base_url` responds successfully.
-pub(crate) async fn ping_ollama(base_url: &str) -> bool {
-    let Ok(url) = ollama_api_url(base_url, "/api/tags") else {
-        return false;
-    };
-
-    match reqwest::get(&url).await {
-        Ok(resp) => resp.status().is_success(),
-        Err(_) => false,
-    }
-}
-
-/// Fetches the list of available models from the configured Ollama server.
+/// Backward-compatible command alias for fetching configured LLM models.
 #[tauri::command]
 pub async fn list_ollama_models(app_handle: AppHandle) -> Result<Vec<OllamaModel>, String> {
-    let settings = db_init::read_settings(&app_handle)?;
-    let base_url = settings.ollama_url.unwrap_or_else(default_ollama_url);
-    fetch_ollama_models(&base_url).await
+    list_llm_models(app_handle).await
 }
 
-/// Validates that the Ollama server is reachable at the configured URL.
+/// Backward-compatible command alias for checking the configured LLM provider.
 #[tauri::command]
 pub async fn check_ollama_connection(app_handle: AppHandle) -> Result<bool, String> {
+    check_llm_connection(app_handle).await
+}
+
+/// Fetches models from the configured LLM provider.
+#[tauri::command]
+pub async fn list_llm_models(app_handle: AppHandle) -> Result<Vec<OllamaModel>, String> {
     let settings = db_init::read_settings(&app_handle)?;
-    let base_url = settings.ollama_url.unwrap_or_else(default_ollama_url);
-    Ok(ping_ollama(&base_url).await)
+    let config = current_llm_settings(&settings)?;
+    fetch_openai_models(&config.url, config.api_key.as_deref()).await
+}
+
+/// Checks whether the configured LLM provider is reachable.
+#[tauri::command]
+pub async fn check_llm_connection(app_handle: AppHandle) -> Result<bool, String> {
+    let settings = db_init::read_settings(&app_handle)?;
+    let config = current_llm_settings(&settings)?;
+    Ok(fetch_openai_models(&config.url, config.api_key.as_deref())
+        .await
+        .is_ok())
 }
 
 // ── Conversation CRUD ───────────────────────────────────────────────
@@ -813,9 +928,10 @@ pub(crate) async fn cancel_llm_chat_for_test(conversation_id: i64) -> Result<(),
 #[cfg(test)]
 mod tests {
     use super::{
-        fetch_ollama_models, ollama_api_url, parse_ollama_models, ping_ollama,
-        validate_ollama_base_url,
+        current_llm_settings, fetch_openai_models, openai_api_url, parse_openai_models,
+        validate_ollama_base_url, validate_openai_base_url,
     };
+    use crate::AppSettings;
     use serde_json::json;
 
     #[test]
@@ -846,55 +962,123 @@ mod tests {
     }
 
     #[test]
-    fn ollama_api_url_builds_expected_endpoint_url() {
-        let url = ollama_api_url("http://localhost:11434", "/api/tags").unwrap();
-        assert_eq!(url, "http://localhost:11434/api/tags");
+    fn validate_openai_base_url_accepts_api_prefix_and_rejects_credentials() {
+        assert!(validate_openai_base_url("http://localhost:1234/v1").is_ok());
+        assert!(validate_openai_base_url("https://example.com/api/v1").is_ok());
+        assert!(validate_openai_base_url("http://user:pass@localhost:1234/v1").is_err());
+        assert!(validate_openai_base_url("http://localhost:1234/v1?token=x").is_err());
     }
 
     #[test]
-    fn parse_ollama_models_handles_empty_and_populated_payloads() {
-        assert!(parse_ollama_models(&json!({})).is_empty());
-        let models = parse_ollama_models(&json!({
-            "models": [
-                {"name": "llama3", "size": 100, "modified_at": "2024-01-01"},
-                {"size": 50}
-            ]
+    fn openai_api_url_preserves_base_path() {
+        let url = openai_api_url("http://localhost:1234/v1", "/models").unwrap();
+        assert_eq!(url, "http://localhost:1234/v1/models");
+    }
+
+    #[test]
+    fn current_llm_settings_migrates_provider_profiles_to_compatible_urls() {
+        let settings = AppSettings {
+            ollama_url: Some("http://ollama.local:11434".to_string()),
+            ollama_model: Some("llama3".to_string()),
+            llm_provider: Some("openai-compatible".to_string()),
+            llm_api_key: Some("openai-key".to_string()),
+            openai_compatible_url: Some("http://studio.local:1234/v1".to_string()),
+            openai_compatible_model: Some("qwen".to_string()),
+            ..AppSettings::default()
+        };
+
+        let openai = current_llm_settings(&settings).unwrap();
+        assert_eq!(openai.url, "http://studio.local:1234/v1");
+        assert_eq!(openai.model, "qwen");
+        assert_eq!(openai.api_key.as_deref(), Some("openai-key"));
+
+        let mut ollama_settings = settings;
+        ollama_settings.llm_provider = Some("ollama".to_string());
+        let ollama = current_llm_settings(&ollama_settings).unwrap();
+        assert_eq!(ollama.url, "http://ollama.local:11434/v1");
+        assert_eq!(ollama.model, "llama3");
+        assert_eq!(ollama.api_key, None);
+    }
+
+    #[test]
+    fn current_llm_settings_reads_legacy_openai_configuration() {
+        let settings = AppSettings {
+            llm_provider: Some("openai-compatible".to_string()),
+            ollama_url: Some("https://api.example.com/v1".to_string()),
+            ollama_model: Some("gpt-model".to_string()),
+            llm_api_key: Some("legacy-key".to_string()),
+            ..AppSettings::default()
+        };
+
+        let config = current_llm_settings(&settings).unwrap();
+        assert_eq!(config.url, "https://api.example.com/v1");
+        assert_eq!(config.model, "gpt-model");
+        assert_eq!(config.api_key.as_deref(), Some("legacy-key"));
+    }
+
+    #[test]
+    fn current_llm_settings_migrates_legacy_ollama_url() {
+        let settings = AppSettings {
+            ollama_url: Some("http://ollama.local:11434".to_string()),
+            ollama_model: Some("llama3".to_string()),
+            ..AppSettings::default()
+        };
+        let config = current_llm_settings(&settings).unwrap();
+        assert_eq!(config.url, "http://ollama.local:11434/v1");
+        assert_eq!(config.model, "llama3");
+    }
+
+    #[test]
+    fn current_llm_settings_prefers_unified_configuration() {
+        let settings = AppSettings {
+            llm_url: Some("https://api.example.com/v1".to_string()),
+            llm_model: Some("new-model".to_string()),
+            llm_api_key: Some("new-key".to_string()),
+            ollama_url: Some("http://legacy.local:11434".to_string()),
+            ollama_model: Some("legacy-model".to_string()),
+            ..AppSettings::default()
+        };
+        let config = current_llm_settings(&settings).unwrap();
+        assert_eq!(config.url, "https://api.example.com/v1");
+        assert_eq!(config.model, "new-model");
+        assert_eq!(config.api_key.as_deref(), Some("new-key"));
+    }
+
+    #[test]
+    fn current_llm_settings_rejects_unknown_legacy_provider() {
+        let settings = AppSettings {
+            llm_provider: Some("unknown".to_string()),
+            ..AppSettings::default()
+        };
+        assert!(current_llm_settings(&settings)
+            .unwrap_err()
+            .contains("Unsupported legacy LLM provider"));
+    }
+
+    #[test]
+    fn parse_openai_models_reads_model_ids() {
+        let models = parse_openai_models(&json!({
+            "data": [{"id": "local-model"}, {"name": "ignored"}]
         }));
-        assert_eq!(models.len(), 2);
-        assert_eq!(models[0].name, "llama3");
-        assert_eq!(models[0].size, Some(100));
-        assert_eq!(models[1].name, "");
-    }
-
-    #[tokio::test]
-    async fn fetch_ollama_models_uses_mock_server() {
-        let server = httpmock::MockServer::start();
-        server.mock(|when, then| {
-            when.method(httpmock::Method::GET).path("/api/tags");
-            then.status(200)
-                .body(r#"{"models":[{"name":"gemma","size":200,"modified_at":"2024-06-01"}]}"#);
-        });
-
-        let models = fetch_ollama_models(&server.base_url()).await.unwrap();
         assert_eq!(models.len(), 1);
-        assert_eq!(models[0].name, "gemma");
+        assert_eq!(models[0].name, "local-model");
+        assert!(parse_openai_models(&json!({})).is_empty());
     }
 
     #[tokio::test]
-    async fn ping_ollama_reports_reachability() {
+    async fn fetch_openai_models_uses_v1_path_and_bearer_auth() {
         let server = httpmock::MockServer::start();
         server.mock(|when, then| {
-            when.method(httpmock::Method::GET).path("/api/tags");
-            then.status(200);
+            when.method(httpmock::Method::GET)
+                .path("/v1/models")
+                .header("authorization", "Bearer test-key");
+            then.status(200).body(r#"{"data":[{"id":"local-model"}]}"#);
         });
-        assert!(ping_ollama(&server.base_url()).await);
 
-        let down = httpmock::MockServer::start();
-        down.mock(|when, then| {
-            when.method(httpmock::Method::GET).path("/api/tags");
-            then.status(503);
-        });
-        assert!(!ping_ollama(&down.base_url()).await);
-        assert!(!ping_ollama("not-a-valid-url").await);
+        let models = fetch_openai_models(&format!("{}/v1", server.base_url()), Some("test-key"))
+            .await
+            .unwrap();
+        assert_eq!(models.len(), 1);
+        assert_eq!(models[0].name, "local-model");
     }
 }

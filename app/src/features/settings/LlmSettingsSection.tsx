@@ -21,8 +21,9 @@ export default function LlmSettingsSection({
   hideTooltip,
 }: LlmSettingsSectionProps) {
   const { t } = useTranslation();
-  const [ollamaUrl, setOllamaUrl] = useState("http://localhost:11434");
-  const [ollamaModel, setOllamaModel] = useState("");
+  const [llmUrl, setLlmUrl] = useState("http://localhost:11434/v1");
+  const [llmModel, setLlmModel] = useState("");
+  const [apiKey, setApiKey] = useState("");
   const [models, setModels] = useState<OllamaModel[]>([]);
   const [connected, setConnected] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(false);
@@ -31,19 +32,28 @@ export default function LlmSettingsSection({
 
   useEffect(() => {
     void rust.get_llm_settings().then((s) => {
-      if (s.ollama_url) setOllamaUrl(s.ollama_url);
-      if (s.ollama_model) setOllamaModel(s.ollama_model);
+      if (s.url) setLlmUrl(s.url);
+      if (s.model) setLlmModel(s.model);
+      if (s.api_key) setApiKey(s.api_key);
     });
   }, []);
+
+  async function saveSettings(model = llmModel) {
+    await rust.set_llm_settings({
+      url: llmUrl,
+      model,
+      apiKey,
+    });
+  }
 
   async function handleTestConnection() {
     setLoading(true);
     try {
-      await rust.set_llm_settings({ ollamaUrl, ollamaModel });
-      const ok = await rust.check_ollama_connection();
+      await saveSettings();
+      const ok = await rust.check_llm_connection();
       setConnected(ok);
       if (ok) {
-        const list = (await rust.list_ollama_models()) as OllamaModel[];
+        const list = await rust.list_llm_models();
         setModels(list);
       }
     } catch {
@@ -54,9 +64,9 @@ export default function LlmSettingsSection({
   }
 
   async function handleSaveModel(val: string | number) {
-    setOllamaModel(String(val));
+    setLlmModel(String(val));
     try {
-      await rust.set_llm_settings({ ollamaUrl, ollamaModel: String(val) });
+      await saveSettings(String(val));
     } catch {
       // ignore
     }
@@ -64,7 +74,7 @@ export default function LlmSettingsSection({
 
   async function handleSaveUrl() {
     try {
-      await rust.set_llm_settings({ ollamaUrl, ollamaModel });
+      await saveSettings();
     } catch {
       // ignore
     }
@@ -115,15 +125,20 @@ export default function LlmSettingsSection({
 
       <div className="space-y-3">
         <div>
-          <label className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">
-            {t("chat.ollama_url")}
+          <label
+            htmlFor="llm-url"
+            className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1"
+          >
+            {t("chat.llm_url")}
           </label>
           <div className="flex gap-2">
             <input
+              id="llm-url"
               type="text"
-              value={ollamaUrl}
+              value={llmUrl}
+              placeholder="http://localhost:11434/v1"
               onChange={(e) => {
-                setOllamaUrl(e.target.value);
+                setLlmUrl(e.target.value);
               }}
               onBlur={() => {
                 void handleSaveUrl();
@@ -165,6 +180,30 @@ export default function LlmSettingsSection({
           )}
         </div>
 
+        <div>
+          <label
+            htmlFor="llm-api-key"
+            className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1"
+          >
+            {t("chat.llm_api_key")}
+          </label>
+          <input
+            id="llm-api-key"
+            type="password"
+            autoComplete="new-password"
+            value={apiKey}
+            onChange={(e) => setApiKey(e.target.value)}
+            onBlur={() => {
+              void handleSaveUrl();
+            }}
+            placeholder={t("chat.llm_api_key_optional")}
+            className="w-full bg-white dark:bg-slate-700 text-slate-700 dark:text-white text-sm py-1 px-2 rounded border border-slate-200 dark:border-slate-700 outline-none focus:ring-2 focus:ring-brand-500"
+          />
+          <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
+            {t("chat.provider_hint")}
+          </p>
+        </div>
+
         {models.length > 0 && (
           <div>
             <label className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">
@@ -172,7 +211,7 @@ export default function LlmSettingsSection({
             </label>
             <div className="relative settings-select">
               <CustomSelect
-                value={ollamaModel}
+                value={llmModel}
                 onChange={(v) => {
                   void handleSaveModel(v);
                 }}

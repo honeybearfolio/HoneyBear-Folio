@@ -46,10 +46,10 @@ function makeInvokeMock({
     if (cmd === "get_llm_settings")
       return Promise.resolve(
         configured
-          ? { ollama_model: "llama3.2", ollama_url: "http://localhost:11434" }
+          ? { model: "llama3.2", url: "http://localhost:11434/v1" }
           : {},
       );
-    if (cmd === "list_ollama_models")
+    if (cmd === "list_llm_models")
       return Promise.resolve([{ name: "llama3.2" }]);
     if (cmd === "get_conversations") return Promise.resolve(conversations);
     if (cmd === "get_conversation_messages") return Promise.resolve(messages);
@@ -59,7 +59,7 @@ function makeInvokeMock({
     if (cmd === "rename_conversation") return Promise.resolve(null);
     if (cmd === "llm_chat") return Promise.resolve(null);
     if (cmd === "cancel_llm_chat") return Promise.resolve(null);
-    if (cmd === "check_ollama_connection") return Promise.resolve(false);
+    if (cmd === "check_llm_connection") return Promise.resolve(false);
     return Promise.resolve(null);
   });
 }

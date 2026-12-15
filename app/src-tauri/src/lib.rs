@@ -219,6 +219,8 @@ pub fn run() {
             llm::set_llm_settings,
             llm::list_ollama_models,
             llm::check_ollama_connection,
+            llm::list_llm_models,
+            llm::check_llm_connection,
             llm::get_conversations,
             llm::get_conversation_messages,
             llm::create_conversation,

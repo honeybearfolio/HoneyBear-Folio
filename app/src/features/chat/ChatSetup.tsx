@@ -9,7 +9,6 @@ import {
   Wifi,
   Cpu,
   Sparkles,
-  ExternalLink,
   RefreshCw,
 } from "lucide-react";
 
@@ -81,7 +80,8 @@ export default function ChatSetup({ onComplete }: ChatSetupProps) {
   const [loading, setLoading] = useState(true);
   const [models, setModels] = useState<OllamaModel[]>([]);
   const [selectedModel, setSelectedModel] = useState("");
-  const [ollamaUrl, setOllamaUrl] = useState("http://localhost:11434");
+  const [llmUrl, setLlmUrl] = useState("http://localhost:11434/v1");
+  const [apiKey, setApiKey] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -90,13 +90,15 @@ export default function ChatSetup({ onComplete }: ChatSetupProps) {
     setError(null);
     try {
       const settings = await rust.get_llm_settings();
-      if (settings.ollama_url) setOllamaUrl(settings.ollama_url);
+      if (settings.url) setLlmUrl(settings.url);
+      if (settings.model) setSelectedModel(settings.model);
+      if (settings.api_key) setApiKey(settings.api_key);
 
-      const ok = await rust.check_ollama_connection();
+      const ok = await rust.check_llm_connection();
       if (ok) {
-        const list = (await rust.list_ollama_models()) as OllamaModel[];
+        const list = await rust.list_llm_models();
         setModels(list);
-        if (list.length > 0) setSelectedModel(list[0]!.name);
+        if (list.length > 0 && !settings.model) setSelectedModel(list[0]!.name);
         setStep("model");
       }
     } catch {
@@ -117,12 +119,13 @@ export default function ChatSetup({ onComplete }: ChatSetupProps) {
     setError(null);
     try {
       await rust.set_llm_settings({
-        ollamaUrl: ollamaUrl,
-        ollamaModel: selectedModel || "",
+        url: llmUrl,
+        model: selectedModel || "",
+        apiKey,
       });
-      const ok = await rust.check_ollama_connection();
+      const ok = await rust.check_llm_connection();
       if (ok) {
-        const list = (await rust.list_ollama_models()) as OllamaModel[];
+        const list = await rust.list_llm_models();
         setModels(list);
         if (list.length > 0 && !selectedModel) setSelectedModel(list[0]!.name);
         setStep("model");
@@ -145,8 +148,9 @@ export default function ChatSetup({ onComplete }: ChatSetupProps) {
     setSaving(true);
     try {
       await rust.set_llm_settings({
-        ollamaUrl: ollamaUrl,
-        ollamaModel: selectedModel,
+        url: llmUrl,
+        model: selectedModel,
+        apiKey,
       });
       onComplete();
     } catch (e) {
@@ -183,18 +187,34 @@ export default function ChatSetup({ onComplete }: ChatSetupProps) {
         {step === "connect" && (
           <div className="chat-setup-step animate-fade-in">
             <div className="chat-setup-field">
-              <label className="chat-setup-label">
+              <label htmlFor="llm-setup-url" className="chat-setup-label">
                 <Wifi className="w-3.5 h-3.5" />
-                {t("chat.ollama_url")}
+                {t("chat.llm_url")}
               </label>
               <input
+                id="llm-setup-url"
                 type="text"
-                value={ollamaUrl}
+                value={llmUrl}
                 onChange={(e) => {
-                  setOllamaUrl(e.target.value);
+                  setLlmUrl(e.target.value);
                 }}
                 className="chat-setup-input"
-                placeholder="http://localhost:11434"
+                placeholder="http://localhost:11434/v1"
+              />
+            </div>
+
+            <div className="chat-setup-field">
+              <label htmlFor="llm-setup-api-key" className="chat-setup-label">
+                {t("chat.llm_api_key")}
+              </label>
+              <input
+                id="llm-setup-api-key"
+                type="password"
+                autoComplete="new-password"
+                value={apiKey}
+                onChange={(e) => setApiKey(e.target.value)}
+                className="chat-setup-input"
+                placeholder={t("chat.llm_api_key_optional")}
               />
             </div>
 
@@ -209,7 +229,7 @@ export default function ChatSetup({ onComplete }: ChatSetupProps) {
               onClick={() => {
                 void handleTestConnection();
               }}
-              disabled={loading || !ollamaUrl.trim()}
+              disabled={loading || !llmUrl.trim()}
               className="chat-setup-btn-primary"
             >
               {loading ? (
@@ -223,17 +243,7 @@ export default function ChatSetup({ onComplete }: ChatSetupProps) {
             </button>
 
             <p className="text-xs text-slate-400 dark:text-slate-500 text-center mt-3">
-              {t("chat.setup.install_hint").split("ollama.com")[0]}
-              <a
-                href="https://ollama.com"
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-0.5 text-brand-500 hover:text-brand-600 dark:hover:text-brand-400"
-              >
-                ollama.com
-                <ExternalLink className="w-3 h-3" />
-              </a>
-              {t("chat.setup.install_hint").split("ollama.com")[1]}
+              {t("chat.setup.openai_compatible_hint")}
             </p>
           </div>
         )}
@@ -311,7 +321,7 @@ export default function ChatSetup({ onComplete }: ChatSetupProps) {
               <div className="chat-setup-ready-row">
                 <Wifi className="w-4 h-4 text-emerald-500" />
                 <span className="text-sm text-slate-600 dark:text-slate-300">
-                  {ollamaUrl}
+                  {llmUrl}
                 </span>
                 <Check className="w-4 h-4 text-emerald-500 ml-auto" />
               </div>
