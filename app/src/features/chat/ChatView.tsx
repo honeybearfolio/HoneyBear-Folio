@@ -1,4 +1,10 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import {
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useCallback,
+} from "react";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { rust } from "../../api/tauri-client";
 import { useTranslation } from "react-i18next";
@@ -60,12 +66,22 @@ function ReasoningBlock({
 }: ReasoningBlockProps) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(defaultExpanded);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const shouldAutoScrollRef = useRef(true);
+
+  useLayoutEffect(() => {
+    if (expanded && shouldAutoScrollRef.current && contentRef.current) {
+      contentRef.current.scrollTop = contentRef.current.scrollHeight;
+    }
+  }, [expanded, thinking]);
+
   if (!thinking) return null;
   return (
     <div className="chat-reasoning">
       <button
         className="chat-reasoning-toggle"
         onClick={() => {
+          shouldAutoScrollRef.current = true;
           setExpanded((v) => !v);
         }}
       >
@@ -77,7 +93,20 @@ function ReasoningBlock({
           <ChevronRight className="w-3.5 h-3.5" />
         )}
       </button>
-      {expanded && <div className="chat-reasoning-content">{thinking}</div>}
+      {expanded && (
+        <div
+          ref={contentRef}
+          className="chat-reasoning-content"
+          onScroll={(e) => {
+            const element = e.currentTarget;
+            shouldAutoScrollRef.current =
+              element.scrollHeight - element.scrollTop - element.clientHeight <=
+              2;
+          }}
+        >
+          {thinking}
+        </div>
+      )}
     </div>
   );
 }
@@ -274,7 +303,8 @@ export default function ChatView() {
       return false;
     }
   });
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const messagesContainerRef = useRef<HTMLDivElement>(null);
+  const shouldAutoScrollRef = useRef(true);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
   // Check if configured on mount and load models
@@ -427,9 +457,16 @@ export default function ChatView() {
     };
   }, [configured, activeConvo]);
 
-  // Scroll to bottom on new messages
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    shouldAutoScrollRef.current = true;
+  }, [activeConvo]);
+
+  // Keep the view pinned only while the user is already at the bottom.
+  useLayoutEffect(() => {
+    if (shouldAutoScrollRef.current && messagesContainerRef.current) {
+      messagesContainerRef.current.scrollTop =
+        messagesContainerRef.current.scrollHeight;
+    }
   }, [messages, streamingSegments]);
 
   async function loadConversations() {
@@ -534,6 +571,7 @@ export default function ChatView() {
 
     const text = input.trim();
     setInput("");
+    shouldAutoScrollRef.current = true;
 
     // Create conversation if none active
     let convo = activeConvo;
@@ -783,7 +821,18 @@ export default function ChatView() {
             </p>
           </div>
         ) : (
-          <div className="chat-messages">
+          <div
+            ref={messagesContainerRef}
+            className="chat-messages"
+            onScroll={(e) => {
+              const element = e.currentTarget;
+              shouldAutoScrollRef.current =
+                element.scrollHeight -
+                  element.scrollTop -
+                  element.clientHeight <=
+                2;
+            }}
+          >
             {messages
               .filter(
                 (m) =>
@@ -853,8 +902,6 @@ export default function ChatView() {
                 </div>
               </div>
             )}
-
-            <div ref={messagesEndRef} />
           </div>
         )}
 
