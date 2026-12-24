@@ -12,7 +12,10 @@ import { useTranslation } from "react-i18next";
 import { STORAGE_KEYS } from "../../constants/app";
 import ChatSetup from "./ChatSetup";
 import CustomSelect from "../../components/ui/CustomSelect";
-import ReactMarkdown, { type Components, type ExtraProps } from "react-markdown";
+import ReactMarkdown, {
+  type Components,
+  type ExtraProps,
+} from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Element } from "hast";
 import {
@@ -83,14 +86,18 @@ function MarkdownLink({
 function findCodeElement(node?: Element): Element | undefined {
   if (!node) return undefined;
   return node.children.find(
-    (child): child is Element => child.type === "element" && child.tagName === "code",
+    (child): child is Element =>
+      child.type === "element" && child.tagName === "code",
   );
 }
 
 function codeElementText(code?: Element): string {
   if (!code) return "";
   return code.children
-    .filter((child): child is { type: "text"; value: string } => child.type === "text")
+    .filter(
+      (child): child is { type: "text"; value: string } =>
+        child.type === "text",
+    )
     .map((child) => child.value)
     .join("");
 }
@@ -104,7 +111,7 @@ function CodeBlockPre({
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   const codeElement = findCodeElement(node);
-  const classNames = (codeElement?.properties?.className as string[] | undefined) ?? [];
+  const classNames = codeElement?.properties.className ?? [];
   const languageClass = classNames.find(
     (name) => typeof name === "string" && name.startsWith("language-"),
   );
@@ -126,7 +133,11 @@ function CodeBlockPre({
             }, 1500);
           }}
         >
-          {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+          {copied ? (
+            <Check className="w-3 h-3" />
+          ) : (
+            <Copy className="w-3 h-3" />
+          )}
           {copied ? t("chat.copied") : t("chat.copy_code")}
         </button>
       </div>
@@ -356,11 +367,7 @@ function MessageBubble({ message, toolCalls, metrics }: MessageBubbleProps) {
         <div
           className={`chat-avatar ${isUser ? "chat-avatar-user" : "chat-avatar-assistant"}`}
         >
-          {isUser ? (
-            <User className="w-4 h-4" />
-          ) : (
-            <Bot className="w-4 h-4" />
-          )}
+          {isUser ? <User className="w-4 h-4" /> : <Bot className="w-4 h-4" />}
         </div>
         <div
           className={`chat-bubble ${isUser ? "chat-bubble-user" : "chat-bubble-assistant"}`}

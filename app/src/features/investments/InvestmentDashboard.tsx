@@ -204,6 +204,8 @@ export default function InvestmentDashboard() {
         },
       },
     }),
+    // The font scale is read indirectly by the chart styling helpers.
+    // eslint-disable-next-line react-hooks/use-memo, react-hooks/exhaustive-deps
     [formatNumber, chartColors, readFontScale()],
   );
 

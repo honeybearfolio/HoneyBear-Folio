@@ -84,6 +84,7 @@ export function LegacyMenuKeyboard({ close }: { close: () => void }) {
   return <span ref={marker} hidden />;
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function useContextMenu() {
   const [menu, setMenu] = useState<MenuState | null>(null);
 
@@ -107,7 +108,13 @@ export function useContextMenu() {
   return {
     openMenu,
     menu: menu && (
-      <ContextMenu key={menu.id} menu={menu} close={() => setMenu(null)} />
+      <ContextMenu
+        key={menu.id}
+        menu={menu}
+        close={() => {
+          setMenu(null);
+        }}
+      />
     ),
   };
 }
@@ -131,7 +138,9 @@ function ContextMenu({ menu, close }: { menu: MenuState; close: () => void }) {
     }
     if (menu.preserveFocus) {
       document.body.classList.add("text-context-menu-open");
-      return () => document.body.classList.remove("text-context-menu-open");
+      return () => {
+        document.body.classList.remove("text-context-menu-open");
+      };
     }
   }, [menu]);
 
@@ -182,7 +191,9 @@ function ContextMenu({ menu, close }: { menu: MenuState; close: () => void }) {
         close();
       }
     };
-    const dismiss = () => close();
+    const dismiss = () => {
+      close();
+    };
     window.addEventListener(MENU_OPEN_EVENT, dismiss);
     document.addEventListener("mousedown", onMouseDown);
     document.addEventListener("keydown", onKeyDown, true);
@@ -236,6 +247,7 @@ function ContextMenu({ menu, close }: { menu: MenuState; close: () => void }) {
   );
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export async function copyText(text: string) {
   try {
     await writeClipboard(text);
@@ -307,6 +319,8 @@ export function GlobalTextContextMenu() {
         const command = (name: string, value?: string) => {
           try {
             restore();
+            // Preserve the browser's undo history for text editing.
+            // eslint-disable-next-line @typescript-eslint/no-deprecated
             if (document.execCommand(name, false, value)) return;
           } catch (error) {
             logError("Failed to edit text", error);
@@ -324,12 +338,16 @@ export function GlobalTextContextMenu() {
             {
               label: t("context_menu.undo"),
               icon: Undo2,
-              action: () => command("undo"),
+              action: () => {
+                command("undo");
+              },
             },
             {
               label: t("context_menu.redo"),
               icon: Redo2,
-              action: () => command("redo"),
+              action: () => {
+                command("redo");
+              },
             },
             {
               label: t("context_menu.cut"),
@@ -421,12 +439,20 @@ export function GlobalTextContextMenu() {
       });
     };
     window.addEventListener("contextmenu", onContextMenu, true);
-    return () => window.removeEventListener("contextmenu", onContextMenu, true);
+    return () => {
+      window.removeEventListener("contextmenu", onContextMenu, true);
+    };
   }, [t]);
 
   return (
     menu && (
-      <ContextMenu key={menu.id} menu={menu} close={() => setMenu(null)} />
+      <ContextMenu
+        key={menu.id}
+        menu={menu}
+        close={() => {
+          setMenu(null);
+        }}
+      />
     )
   );
 }

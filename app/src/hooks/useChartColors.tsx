@@ -128,6 +128,8 @@ export default function useChartColors(): ChartColors {
           ? PIE_PALETTES.dark
           : PIE_PALETTES.light,
     };
+    // High contrast changes the computed CSS variables read above.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isDark, isHighContrast, isInk]);
 
   return colors;

@@ -93,16 +93,20 @@ export function useDashboardCharts({
 
   const doughnutOptions = useMemo<ChartOptions<"doughnut">>(
     () => createDoughnutChartOptions(isDark, formatNumber, chartColors),
+    // The chart styling helpers read the font scale indirectly.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [isDark, formatNumber, chartColors, fontScale],
   );
 
   const expensesOptions = useMemo<ChartOptions<"doughnut">>(
     () => createExpensesDoughnutChartOptions(isDark, formatNumber, chartColors),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [isDark, formatNumber, chartColors, fontScale],
   );
 
   const barOptions = useMemo<ChartOptions<"bar">>(
     () => createBarChartOptions(formatNumber, chartColors),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [formatNumber, chartColors, fontScale],
   );
 
@@ -113,6 +117,7 @@ export function useDashboardCharts({
         chartColors,
         t("dashboard.datasets.assets_liabilities_net"),
       ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [formatNumber, chartColors, t, fontScale],
   );
 
