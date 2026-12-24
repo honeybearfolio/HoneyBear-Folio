@@ -6,13 +6,15 @@ import {
   useCallback,
 } from "react";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { open } from "@tauri-apps/plugin-shell";
 import { rust } from "../../api/tauri-client";
 import { useTranslation } from "react-i18next";
 import { STORAGE_KEYS } from "../../constants/app";
 import ChatSetup from "./ChatSetup";
 import CustomSelect from "../../components/ui/CustomSelect";
-import ReactMarkdown from "react-markdown";
+import ReactMarkdown, { type Components, type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import type { Element } from "hast";
 import {
   Plus,
   Send,
@@ -29,6 +31,7 @@ import {
   Brain,
   Lightbulb,
   Copy,
+  Check,
 } from "lucide-react";
 import "../../styles/Chat.css";
 import { copyText, useContextMenu } from "../../components/ui/ContextMenu";
@@ -54,6 +57,96 @@ const TOOL_DISPLAY_NAMES: Record<string, string> = {
   get_portfolio_holdings: "portfolio holdings",
   get_net_worth: "net worth",
 };
+
+/** Renders markdown links so they open in the system browser instead of navigating the app webview. */
+function MarkdownLink({
+  href,
+  children,
+  ...rest
+}: React.ComponentPropsWithoutRef<"a"> & ExtraProps) {
+  return (
+    <a
+      {...rest}
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={(e) => {
+        e.preventDefault();
+        if (href) void open(href);
+      }}
+    >
+      {children}
+    </a>
+  );
+}
+
+function findCodeElement(node?: Element): Element | undefined {
+  if (!node) return undefined;
+  return node.children.find(
+    (child): child is Element => child.type === "element" && child.tagName === "code",
+  );
+}
+
+function codeElementText(code?: Element): string {
+  if (!code) return "";
+  return code.children
+    .filter((child): child is { type: "text"; value: string } => child.type === "text")
+    .map((child) => child.value)
+    .join("");
+}
+
+/** Renders fenced code blocks with a language label and a copy-to-clipboard button. */
+function CodeBlockPre({
+  node,
+  children,
+  ...rest
+}: React.ComponentPropsWithoutRef<"pre"> & ExtraProps) {
+  const { t } = useTranslation();
+  const [copied, setCopied] = useState(false);
+  const codeElement = findCodeElement(node);
+  const classNames = (codeElement?.properties?.className as string[] | undefined) ?? [];
+  const languageClass = classNames.find(
+    (name) => typeof name === "string" && name.startsWith("language-"),
+  );
+  const language = languageClass?.slice("language-".length) || "text";
+  const codeText = codeElementText(codeElement);
+
+  return (
+    <div className="chat-code-block">
+      <div className="chat-code-header">
+        <span className="chat-code-lang">{language}</span>
+        <button
+          type="button"
+          className="chat-code-copy"
+          onClick={() => {
+            void copyText(codeText.replace(/\n$/, ""));
+            setCopied(true);
+            setTimeout(() => {
+              setCopied(false);
+            }, 1500);
+          }}
+        >
+          {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+          {copied ? t("chat.copied") : t("chat.copy_code")}
+        </button>
+      </div>
+      <pre {...rest}>{children}</pre>
+    </div>
+  );
+}
+
+const markdownComponents: Components = {
+  a: MarkdownLink,
+  pre: CodeBlockPre,
+};
+
+function MarkdownContent({ content }: { content: string }) {
+  return (
+    <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+      {content}
+    </ReactMarkdown>
+  );
+}
 
 interface ReasoningBlockProps {
   thinking?: string;
@@ -137,12 +230,42 @@ interface ChatMessage {
   tool_calls?: string;
 }
 
+interface ChatMetrics {
+  elapsedMs: number;
+  completionTokens: number;
+  tokensPerSecond: number | null;
+}
+
+function formatChatMetrics(
+  metrics: ChatMetrics,
+  t: (key: string) => string,
+): string {
+  const seconds = (metrics.elapsedMs / 1000).toFixed(1);
+  const parts = [
+    t("chat.metrics_time").replace("{seconds}", seconds),
+    t("chat.metrics_tokens").replace(
+      "{count}",
+      String(metrics.completionTokens),
+    ),
+  ];
+  if (metrics.tokensPerSecond !== null) {
+    parts.push(
+      t("chat.metrics_tokens_per_second").replace(
+        "{rate}",
+        metrics.tokensPerSecond.toFixed(1),
+      ),
+    );
+  }
+  return parts.join(" · ");
+}
+
 interface MessageBubbleProps {
   message: ChatMessage;
   toolCalls?: string[];
+  metrics?: ChatMetrics;
 }
 
-function MessageBubble({ message, toolCalls }: MessageBubbleProps) {
+function MessageBubble({ message, toolCalls, metrics }: MessageBubbleProps) {
   const { t } = useTranslation();
   const { openMenu, menu } = useContextMenu();
   const isPrivacyMode = usePrivacyStore((state) => state.isPrivacyMode);
@@ -212,50 +335,57 @@ function MessageBubble({ message, toolCalls }: MessageBubbleProps) {
   }
 
   return (
-    <div
-      className={`chat-message ${isUser ? "chat-message-user" : "chat-message-assistant"}`}
-      tabIndex={0}
-      onContextMenu={(event) => {
-        openMenu(event, [
-          {
-            label: t("context_menu.copy_message"),
-            icon: Copy,
-            disabled: isPrivacyMode || !message.content,
-            action: () => {
-              void copyText(message.content ?? "");
+    <>
+      <div
+        className={`chat-message ${isUser ? "chat-message-user" : "chat-message-assistant"}`}
+        tabIndex={0}
+        onContextMenu={(event) => {
+          openMenu(event, [
+            {
+              label: t("context_menu.copy_message"),
+              icon: Copy,
+              disabled: isPrivacyMode || !message.content,
+              action: () => {
+                void copyText(message.content ?? "");
+              },
             },
-          },
-        ]);
-      }}
-    >
-      {menu}
-      <div
-        className={`chat-avatar ${isUser ? "chat-avatar-user" : "chat-avatar-assistant"}`}
+          ]);
+        }}
       >
-        {isUser ? <User className="w-4 h-4" /> : <Bot className="w-4 h-4" />}
+        {menu}
+        <div
+          className={`chat-avatar ${isUser ? "chat-avatar-user" : "chat-avatar-assistant"}`}
+        >
+          {isUser ? (
+            <User className="w-4 h-4" />
+          ) : (
+            <Bot className="w-4 h-4" />
+          )}
+        </div>
+        <div
+          className={`chat-bubble ${isUser ? "chat-bubble-user" : "chat-bubble-assistant"}`}
+        >
+          {toolCalls && toolCalls.length > 0 && (
+            <div className="flex flex-wrap gap-1 mb-2">
+              {toolCalls.map((tc, i) => (
+                <ToolCallBadge key={i} toolName={tc} />
+              ))}
+            </div>
+          )}
+          {!isUser && message.thinking && (
+            <ReasoningBlock thinking={message.thinking} />
+          )}
+          {message.content ? (
+            <div className="chat-content">
+              <MarkdownContent content={message.content} />
+            </div>
+          ) : null}
+        </div>
       </div>
-      <div
-        className={`chat-bubble ${isUser ? "chat-bubble-user" : "chat-bubble-assistant"}`}
-      >
-        {toolCalls && toolCalls.length > 0 && (
-          <div className="flex flex-wrap gap-1 mb-2">
-            {toolCalls.map((tc, i) => (
-              <ToolCallBadge key={i} toolName={tc} />
-            ))}
-          </div>
-        )}
-        {!isUser && message.thinking && (
-          <ReasoningBlock thinking={message.thinking} />
-        )}
-        {message.content ? (
-          <div className="chat-content prose prose-sm dark:prose-invert max-w-none">
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>
-              {message.content}
-            </ReactMarkdown>
-          </div>
-        ) : null}
-      </div>
-    </div>
+      {!isUser && metrics && (
+        <div className="chat-metrics">{formatChatMetrics(metrics, t)}</div>
+      )}
+    </>
   );
 }
 
@@ -284,6 +414,9 @@ export default function ChatView() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeConvo, setActiveConvo] = useState<Conversation | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [metricsByMessageId, setMetricsByMessageId] = useState<
+    Record<number, ChatMetrics>
+  >({});
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState(false);
   const [streamingSegments, setStreamingSegments] = useState<
@@ -422,10 +555,32 @@ export default function ChatView() {
       setStreamingStatus("thinking");
     };
 
-    void listen<{ conversation_id: string }>("llm-done", (event) => {
+    void listen<{
+      conversation_id: string;
+      metrics?: {
+        elapsed_ms: number;
+        completion_tokens: number;
+        tokens_per_second: number | null;
+      };
+    }>("llm-done", (event) => {
       if (activeConvo && event.payload.conversation_id === activeConvo.id) {
         resetStreaming();
-        void loadMessages(activeConvo.id);
+        const rawMetrics = event.payload.metrics;
+        void loadMessages(activeConvo.id).then((msgs) => {
+          if (!rawMetrics) return;
+          const lastAssistant = [...msgs]
+            .reverse()
+            .find((m) => m.role === "assistant" && m.id !== undefined);
+          if (lastAssistant?.id === undefined) return;
+          setMetricsByMessageId((prev) => ({
+            ...prev,
+            [lastAssistant.id as number]: {
+              elapsedMs: rawMetrics.elapsed_ms,
+              completionTokens: rawMetrics.completion_tokens,
+              tokensPerSecond: rawMetrics.tokens_per_second,
+            },
+          }));
+        });
         void loadConversations();
       }
     }).then((u) => unlisteners.push(u));
@@ -478,19 +633,21 @@ export default function ChatView() {
     }
   }
 
-  async function loadMessages(conversationId: string) {
+  async function loadMessages(conversationId: string): Promise<ChatMessage[]> {
     try {
       const msgs = (await rust.get_conversation_messages({
         conversationId: conversationId,
       })) as ChatMessage[];
       setMessages(msgs);
+      return msgs;
     } catch {
-      // ignore
+      return [];
     }
   }
 
   async function handleSelectConversation(convo: Conversation) {
     setActiveConvo(convo);
+    setMetricsByMessageId({});
     await loadMessages(convo.id);
   }
 
@@ -502,6 +659,7 @@ export default function ChatView() {
       await loadConversations();
       setActiveConvo(convo);
       setMessages([]);
+      setMetricsByMessageId({});
       inputRef.current?.focus();
     } catch {
       // ignore
@@ -847,6 +1005,9 @@ export default function ChatView() {
                   {...(msg.id !== undefined && toolCallsMap[msg.id]
                     ? { toolCalls: toolCallsMap[msg.id] }
                     : {})}
+                  {...(msg.id !== undefined && metricsByMessageId[msg.id]
+                    ? { metrics: metricsByMessageId[msg.id] }
+                    : {})}
                 />
               ))}
 
@@ -871,10 +1032,8 @@ export default function ChatView() {
                           />
                         )}
                         {seg.content ? (
-                          <div className="chat-content prose prose-sm dark:prose-invert max-w-none">
-                            <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                              {seg.content}
-                            </ReactMarkdown>
+                          <div className="chat-content">
+                            <MarkdownContent content={seg.content} />
                           </div>
                         ) : isLast ? (
                           <div className="chat-thinking-indicator">

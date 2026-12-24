@@ -3,6 +3,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 
 use super::llm::{
@@ -24,11 +25,40 @@ struct LlmToolCallEvent {
     tool_name: String,
 }
 
+/// Approximate performance metrics for a completed assistant response.
+#[derive(Serialize, Clone)]
+struct LlmMetricsPayload {
+    /// Total wall-clock time, in milliseconds, from the first request sent to the
+    /// LLM server for this turn to the final streamed chunk (excludes time spent
+    /// waiting for the user, but includes any tool-call round trips).
+    elapsed_ms: u64,
+    /// Estimated number of output tokens generated across all rounds. The LLM
+    /// server's streaming API does not reliably report exact token counts across
+    /// the variety of OpenAI-compatible backends this app supports, so this is a
+    /// rough heuristic (~4 characters per token) rather than an exact count.
+    completion_tokens: u64,
+    /// `completion_tokens` divided by the time actually spent generating text
+    /// (i.e. excluding time spent executing tool calls between rounds).
+    tokens_per_second: Option<f64>,
+}
+
 /// Payload emitted when the assistant message is done.
 #[derive(Serialize, Clone)]
 struct LlmDoneEvent {
     conversation_id: i64,
     full_content: String,
+    metrics: Option<LlmMetricsPayload>,
+}
+
+/// Roughly estimates the number of LLM tokens in `text` using the common
+/// English-language heuristic of ~4 characters per token. This is only used to
+/// surface an approximate "tokens/sec" metric in the UI, since not all
+/// OpenAI-compatible backends report exact usage counts while streaming.
+fn estimate_token_count(text: &str) -> u64 {
+    if text.is_empty() {
+        return 0;
+    }
+    ((text.chars().count() as f64) / 4.0).round().max(1.0) as u64
 }
 
 /// Payload emitted on error.
@@ -218,6 +248,10 @@ async fn run_chat_loop(
     let client = reqwest::Client::new();
     let url = openai_api_url(base_url, "/chat/completions")?;
 
+    let overall_start = Instant::now();
+    let mut total_completion_tokens: u64 = 0;
+    let mut total_generation_time = Duration::ZERO;
+
     for round in 0..10 {
         if is_cancelled(conversation_id) {
             clear_cancelled(conversation_id);
@@ -226,6 +260,7 @@ async fn run_chat_loop(
                 LlmDoneEvent {
                     conversation_id,
                     full_content: String::new(),
+                    metrics: None,
                 },
             );
             return Ok(());
@@ -268,6 +303,7 @@ async fn run_chat_loop(
             return Err(format!("LLM server returned {status}: {text}"));
         }
 
+        let round_start = Instant::now();
         let mut full_content = String::new();
         let mut full_thinking = String::new();
         let mut tool_calls: Vec<ToolInvocation> = Vec::new();
@@ -304,6 +340,7 @@ async fn run_chat_loop(
                     LlmDoneEvent {
                         conversation_id,
                         full_content,
+                        metrics: None,
                     },
                 );
                 return Ok(());
@@ -379,6 +416,10 @@ async fn run_chat_loop(
                 }
             }
         }
+
+        total_generation_time += round_start.elapsed();
+        total_completion_tokens +=
+            estimate_token_count(&full_content) + estimate_token_count(&full_thinking);
 
         for (_, call) in openai_tool_calls {
             let id = call
@@ -516,11 +557,24 @@ async fn run_chat_loop(
             )?;
         }
 
+        let elapsed_ms = overall_start.elapsed().as_millis() as u64;
+        let generation_secs = total_generation_time.as_secs_f64();
+        let tokens_per_second = if generation_secs > 0.0 {
+            Some(total_completion_tokens as f64 / generation_secs)
+        } else {
+            None
+        };
+
         let _ = app_handle.emit(
             "llm-done",
             LlmDoneEvent {
                 conversation_id,
                 full_content,
+                metrics: Some(LlmMetricsPayload {
+                    elapsed_ms,
+                    completion_tokens: total_completion_tokens,
+                    tokens_per_second,
+                }),
             },
         );
 
@@ -612,5 +666,18 @@ mod tests {
         assert_eq!(converted[0]["tool_calls"][0]["function"]["arguments"], "{}");
         assert_eq!(converted[1]["tool_call_id"], "call-1");
         assert!(converted[1].get("tool_name").is_none());
+    }
+
+    #[test]
+    fn estimate_token_count_is_zero_for_empty_text() {
+        assert_eq!(super::estimate_token_count(""), 0);
+    }
+
+    #[test]
+    fn estimate_token_count_scales_with_length_and_never_zero_for_nonempty_text() {
+        assert_eq!(super::estimate_token_count("hi"), 1);
+        let short = super::estimate_token_count("hello world");
+        let long = super::estimate_token_count(&"hello world ".repeat(20));
+        assert!(long > short);
     }
 }

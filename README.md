@@ -22,7 +22,6 @@
 </p>
 
 <p align="center"><sub>Figures in the screenshots are sample data.</sub></p>
-<p align="center"><a href="README_zh.md">中文说明</a></p>
 
 ## Features
 
