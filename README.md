@@ -64,7 +64,7 @@ Installers are on the [releases](https://github.com/HoneyBearFolio/HoneyBear-Fol
 
 Prerequisites:
 
-- [Bun](https://bun.sh) 1.3.6 or newer
+- [Bun](https://bun.sh) 1.4.0 or newer
 - A stable [Rust](https://rustup.rs) toolchain
 - Tauri’s system libraries for your OS
 
