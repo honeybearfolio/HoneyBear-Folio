@@ -313,6 +313,8 @@ export default function SankeyDiagram({
     isDark,
     chartColors,
     t,
+    // The font scale is read indirectly by scaledFontPx.
+    // eslint-disable-next-line react-hooks/use-memo, react-hooks/exhaustive-deps
     readFontScale(),
   ]);
 

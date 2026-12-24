@@ -56,7 +56,7 @@ describe("context menus", () => {
   it("prioritizes text editing over the row and keeps the input focused", async () => {
     clipboard.writeText.mockResolvedValue(undefined);
     render(<Example />);
-    const input = screen.getByLabelText("Text") as HTMLInputElement;
+    const input = screen.getByLabelText<HTMLInputElement>("Text");
     input.focus();
     input.setSelectionRange(0, 5);
     fireEvent.contextMenu(input, { clientX: 20, clientY: 20 });
@@ -67,15 +67,15 @@ describe("context menus", () => {
     });
     fireEvent.mouseDown(copy);
     fireEvent.click(copy);
-    await waitFor(() =>
-      expect(clipboard.writeText).toHaveBeenCalledWith("hello"),
-    );
+    await waitFor(() => {
+      expect(clipboard.writeText).toHaveBeenCalledWith("hello");
+    });
     expect(input).toHaveFocus();
   });
 
   it("does not allow copying or cutting passwords and respects read-only fields", () => {
     render(<Example />);
-    const password = screen.getByLabelText("Password") as HTMLInputElement;
+    const password = screen.getByLabelText<HTMLInputElement>("Password");
     password.focus();
     password.select();
     fireEvent.contextMenu(password);
@@ -102,21 +102,21 @@ describe("context menus", () => {
 
     const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
     render(<Example />);
-    const input = screen.getByLabelText("Text") as HTMLInputElement;
+    const input = screen.getByLabelText<HTMLInputElement>("Text");
     input.focus();
     input.setSelectionRange(0, 5);
     fireEvent.contextMenu(input);
     fireEvent.click(screen.getByRole("menuitem", { name: "Paste" }));
-    await waitFor(() =>
-      expect(command).toHaveBeenCalledWith("insertText", false, "replacement"),
-    );
+    await waitFor(() => {
+      expect(command).toHaveBeenCalledWith("insertText", false, "replacement");
+    });
     expect(input.selectionStart).toBe(0);
     expect(input.selectionEnd).toBe(5);
     fireEvent.contextMenu(input);
     fireEvent.click(screen.getByRole("menuitem", { name: "Paste" }));
-    await waitFor(() =>
-      expect(alert).toHaveBeenCalledWith("Could not access the clipboard."),
-    );
+    await waitFor(() => {
+      expect(alert).toHaveBeenCalledWith("Could not access the clipboard.");
+    });
   });
 
   it("cuts only the selected text and does not paste into a field after focus moves", async () => {
@@ -135,24 +135,24 @@ describe("context menus", () => {
     });
     const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
     render(<Example />);
-    const input = screen.getByLabelText("Text") as HTMLInputElement;
+    const input = screen.getByLabelText<HTMLInputElement>("Text");
     input.focus();
     input.setSelectionRange(0, 5);
     fireEvent.contextMenu(input);
     fireEvent.click(screen.getByRole("menuitem", { name: "Cut" }));
-    await waitFor(() =>
-      expect(command).toHaveBeenCalledWith("insertText", false, ""),
-    );
+    await waitFor(() => {
+      expect(command).toHaveBeenCalledWith("insertText", false, "");
+    });
     expect(clipboard.writeText).toHaveBeenCalledWith("hello");
     fireEvent.contextMenu(input);
     fireEvent.click(screen.getByRole("menuitem", { name: "Paste" }));
     screen.getByLabelText("Read only").focus();
     resolveRead?.("late");
-    await waitFor(() =>
+    await waitFor(() => {
       expect(alert).toHaveBeenCalledWith(
         "Could not complete the editing operation.",
-      ),
-    );
+      );
+    });
     expect(command).not.toHaveBeenCalledWith("insertText", false, "late");
   });
 

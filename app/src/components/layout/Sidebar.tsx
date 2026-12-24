@@ -872,7 +872,13 @@ export default function Sidebar({
 
       {showImportModal && (
         <Suspense
-          fallback={<LoadingModal onClose={() => setShowImportModal(false)} />}
+          fallback={
+            <LoadingModal
+              onClose={() => {
+                setShowImportModal(false);
+              }}
+            />
+          }
         >
           <ImportModal
             onClose={() => {
@@ -887,7 +893,13 @@ export default function Sidebar({
 
       {showExportModal && (
         <Suspense
-          fallback={<LoadingModal onClose={() => setShowExportModal(false)} />}
+          fallback={
+            <LoadingModal
+              onClose={() => {
+                setShowExportModal(false);
+              }}
+            />
+          }
         >
           <ExportModal
             onClose={() => {
@@ -899,7 +911,13 @@ export default function Sidebar({
 
       {showAccountModal && (
         <Suspense
-          fallback={<LoadingModal onClose={() => setShowAccountModal(false)} />}
+          fallback={
+            <LoadingModal
+              onClose={() => {
+                setShowAccountModal(false);
+              }}
+            />
+          }
         >
           <AccountModal
             onClose={() => {

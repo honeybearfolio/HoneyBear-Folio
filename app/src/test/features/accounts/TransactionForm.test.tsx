@@ -248,9 +248,7 @@ describe("TransactionForm", () => {
     const props = createDefaultProps();
     render(<TransactionForm {...props} />);
 
-    fireEvent.click(
-      screen.getByRole("button", { name: /save transaction/i }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: /save transaction/i }));
 
     expect(props.handleAddTransaction).toHaveBeenCalled();
   });

@@ -199,6 +199,7 @@ describe("App account selection", () => {
     });
     await act(async () => {
       resolveMarket({});
+      await Promise.resolve();
     });
   });
 
@@ -220,6 +221,7 @@ describe("App account selection", () => {
     });
     await act(async () => {
       resolveAccounts([]);
+      await Promise.resolve();
     });
   });
 
@@ -250,6 +252,7 @@ describe("App account selection", () => {
     await act(async () => {
       resolveAssets(10);
       resolveLiabilities(20);
+      await Promise.resolve();
     });
     expect(screen.getByTestId("dashboard")).toHaveTextContent("500/200");
   });

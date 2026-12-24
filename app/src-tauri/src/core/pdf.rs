@@ -38,10 +38,10 @@ pub enum PdfReportType {
     Transactions,
 }
 
-impl TryFrom<&str> for PdfReportType {
-    type Error = String;
+impl std::str::FromStr for PdfReportType {
+    type Err = String;
 
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
         match value {
             "overview" => Ok(Self::Overview),
             "net_worth" => Ok(Self::NetWorth),
@@ -54,6 +54,14 @@ impl TryFrom<&str> for PdfReportType {
             "transactions" => Ok(Self::Transactions),
             _ => Err(format!("Unknown PDF report type: {value}")),
         }
+    }
+}
+
+impl TryFrom<&str> for PdfReportType {
+    type Error = String;
+
+    fn try_from(value: &str) -> Result<Self, Self::Error> {
+        value.parse()
     }
 }
 

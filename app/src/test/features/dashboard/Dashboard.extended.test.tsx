@@ -133,7 +133,7 @@ vi.mock("chart.js", () => ({
 }));
 
 vi.mock("../../../utils/format", async (importOriginal) => ({
-  ...((await importOriginal()) as typeof import("../../../utils/format")),
+  ...(await importOriginal<typeof import("../../../utils/format")>()),
   useFormatNumber: () => (val: number) => `fmt-${String(val)}`,
   getDatePickerFormat: () => "yyyy-MM-dd",
   parseCalendarDate: (value: string) => {
@@ -208,16 +208,18 @@ describe("Dashboard extended", () => {
       expect(screen.getByTestId("bar-chart")).toHaveTextContent("Mar");
     });
 
-    act(() => useNumberFormatStore.setState({ uiLanguage: "es" }));
+    act(() => {
+      useNumberFormatStore.setState({ uiLanguage: "es" });
+    });
     expect(screen.getByTestId("line-chart")).toHaveTextContent("marzo");
     expect(screen.getByTestId("bar-chart")).toHaveTextContent("mar");
 
-    act(() =>
+    act(() => {
       useNumberFormatStore.setState({
         locale: "en-US",
         dateFormat: "DD.MM.YYYY",
-      }),
-    );
+      });
+    });
     expect(screen.getByTestId("line-chart")).toHaveTextContent("15.03.2024");
     expect(screen.getByTestId("bar-chart")).toHaveTextContent("mar");
   });

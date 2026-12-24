@@ -50,7 +50,7 @@ export function GlobalTooltips() {
       if (!element || !title) return;
       const addedLabel =
         element.matches("button, a") &&
-        !element.textContent?.trim() &&
+        !element.textContent.trim() &&
         !element.hasAttribute("aria-label") &&
         !element.hasAttribute("aria-labelledby");
       active = { element, title, addedLabel };
