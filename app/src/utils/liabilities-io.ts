@@ -39,10 +39,7 @@ export const LIABILITY_CATEGORY_LABELS: Record<LiabilityCategory, string> = {
   other: "Other",
 };
 
-const LEGACY_LIABILITY_CATEGORY_LABELS: Record<
-  string,
-  LiabilityCategory
-> = {
+const LEGACY_LIABILITY_CATEGORY_LABELS: Record<string, LiabilityCategory> = {
   mortgage: "mortgage",
   hipoteca: "mortgage",
   "auto loan": "auto_loan",

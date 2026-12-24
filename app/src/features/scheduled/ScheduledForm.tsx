@@ -71,8 +71,9 @@ export default function ScheduledForm({
       }
     };
     window.addEventListener(TEXT_CONTEXT_MENU_OPEN, closeSuggestions);
-    return () =>
+    return () => {
       window.removeEventListener(TEXT_CONTEXT_MENU_OPEN, closeSuggestions);
+    };
   }, [setShowTickerSuggestions]);
 
   const recurrenceTypeOptions = [

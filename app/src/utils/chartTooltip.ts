@@ -161,9 +161,7 @@ export function createSankeyTooltipLabel(
   return function (ctx) {
     const flow = readSankeyFlow(ctx.raw);
     if (flow) {
-      const labels = readDatasetLabels(
-        ctx.dataset as { labels?: Record<string, string> },
-      );
+      const labels = readDatasetLabels(ctx.dataset);
       const fromLabel = labels[flow.from] || flow.from;
       const toLabel = labels[flow.to] || flow.to;
       const formatted = formatChartTooltipCurrency(formatNumber, flow.flow);

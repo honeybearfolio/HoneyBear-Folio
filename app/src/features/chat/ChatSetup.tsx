@@ -212,7 +212,9 @@ export default function ChatSetup({ onComplete }: ChatSetupProps) {
                 type="password"
                 autoComplete="new-password"
                 value={apiKey}
-                onChange={(e) => setApiKey(e.target.value)}
+                onChange={(e) => {
+                  setApiKey(e.target.value);
+                }}
                 className="chat-setup-input"
                 placeholder={t("chat.llm_api_key_optional")}
               />

@@ -192,7 +192,9 @@ export default function LlmSettingsSection({
             type="password"
             autoComplete="new-password"
             value={apiKey}
-            onChange={(e) => setApiKey(e.target.value)}
+            onChange={(e) => {
+              setApiKey(e.target.value);
+            }}
             onBlur={() => {
               void handleSaveUrl();
             }}

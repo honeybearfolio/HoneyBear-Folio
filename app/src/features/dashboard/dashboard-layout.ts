@@ -134,15 +134,11 @@ function isSummaryWidget(type: DashboardWidgetType): boolean {
   return SUMMARY_WIDGET_IDS.has(type);
 }
 
-function isDashboardWidgetId(
-  value: unknown,
-): value is DashboardWidgetType {
+function isDashboardWidgetId(value: unknown): value is DashboardWidgetType {
   return typeof value === "string" && WIDGET_ID_SET.has(value);
 }
 
-function isWidgetFilterField(
-  value: unknown,
-): value is WidgetFilterField {
+function isWidgetFilterField(value: unknown): value is WidgetFilterField {
   return typeof value === "string" && FILTER_FIELD_SET.has(value);
 }
 
