@@ -245,21 +245,19 @@ pub(crate) async fn fetch_openai_models(
 }
 
 pub(crate) fn parse_openai_models(body: &Value) -> Vec<OllamaModel> {
-    body["data"]
-        .as_array()
-        .map(|models| {
-            models
-                .iter()
-                .filter_map(|model| {
-                    model["id"].as_str().map(|name| OllamaModel {
-                        name: name.to_string(),
-                        size: None,
-                        modified_at: None,
-                    })
-                })
-                .collect()
+    let Some(models) = body["data"].as_array() else {
+        return Vec::new();
+    };
+    models
+        .iter()
+        .filter_map(|model| {
+            model["id"].as_str().map(|name| OllamaModel {
+                name: name.to_string(),
+                size: None,
+                modified_at: None,
+            })
         })
-        .unwrap_or_default()
+        .collect()
 }
 
 /// Backward-compatible command alias for fetching configured LLM models.

@@ -195,8 +195,7 @@ fn build_history_messages(history: &[super::llm::ChatMessage]) -> Result<Vec<Val
 
                 let id = call["id"]
                     .as_str()
-                    .map(str::to_string)
-                    .unwrap_or_else(|| format!("call_{}_{}", msg.id, index));
+                    .map_or_else(|| format!("call_{}_{}", msg.id, index), str::to_string);
                 if call["id"].as_str().is_none() {
                     openai_ids_for_legacy_tools
                         .entry(name.to_string())

@@ -262,5 +262,13 @@ fn each_report_type_generates_a_pdf() {
         assert!(bytes.len() > 100);
     }
 
+    assert_eq!(
+        "overview".parse::<PdfReportType>(),
+        Ok(PdfReportType::Overview)
+    );
+    assert_eq!(
+        "unsupported".parse::<PdfReportType>(),
+        PdfReportType::try_from("unsupported")
+    );
     assert!(PdfReportType::try_from("unsupported").is_err());
 }
