@@ -142,6 +142,11 @@
   "chat.reasoning": "Razonamiento",
   "chat.tool_call": "Consultó {tool}",
   "chat.welcome": "Pregúntame lo que quieras sobre tus finanzas. Puedo consultar cuentas, transacciones, activos registrados, cartera y patrimonio neto.",
+  "chat.copy_code": "Copiar",
+  "chat.copied": "Copiado",
+  "chat.metrics_time": "{seconds}s",
+  "chat.metrics_tokens": "~{count} tokens",
+  "chat.metrics_tokens_per_second": "{rate} tok/s",
 
   "custom_rate.message": "Yahoo Finance no admite {currency}. Por favor ingresa la tasa de cambio en USD (Precio de 1 {currency} en USD).",
   "custom_rate.title": "Tasa de cambio personalizada",
