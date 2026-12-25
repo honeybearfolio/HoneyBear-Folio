@@ -2,7 +2,7 @@ import { useCallback, useMemo } from "react";
 import {
   getColorClasses,
   DEFAULT_COLOR,
-  TRANSFER_DEFAULT_COLOR,
+  defaultColorForCategory,
 } from "../config/tag-colors";
 import { STORAGE_KEYS } from "../constants/app";
 import {
@@ -76,11 +76,7 @@ export default function useTagColors(): UseTagColorsReturn {
       const assigned = tagColors[categoryName];
       if (assigned) return getColorClasses(assigned);
 
-      // Default: purple for Transfer, slate for everything else
-      if (categoryName === "Transfer") {
-        return getColorClasses(TRANSFER_DEFAULT_COLOR);
-      }
-      return getColorClasses(DEFAULT_COLOR);
+      return getColorClasses(defaultColorForCategory(categoryName));
     },
     [tagColors],
   );

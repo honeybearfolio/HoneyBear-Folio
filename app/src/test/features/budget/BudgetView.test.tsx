@@ -100,7 +100,7 @@ describe("BudgetView", () => {
     expect(await screen.findByText(expectedMonth)).toBeInTheDocument();
   });
 
-  it("shows over-budget progress when spending exists without budget limits", async () => {
+  it("does not treat spending without budget limits as fully used", async () => {
     const now = new Date();
     vi.mocked(loadAllTransactions).mockResolvedValue([
       {
@@ -114,9 +114,14 @@ describe("BudgetView", () => {
     ]);
     render(<BudgetView />);
 
-    expect(await screen.findByText("100%")).toBeInTheDocument();
+    expect(await screen.findByText("No budget set")).toBeInTheDocument();
+    expect(screen.queryByText("100%")).not.toBeInTheDocument();
+    expect(screen.getByRole("progressbar")).toHaveAttribute(
+      "aria-valuenow",
+      "0",
+    );
     expect(screen.getByRole("progressbar").firstElementChild).toHaveClass(
-      "bg-rose-500",
+      "bg-brand-500",
     );
   });
 

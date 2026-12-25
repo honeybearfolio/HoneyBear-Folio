@@ -437,7 +437,7 @@ export default function AssetTracker({ onUpdate }: AssetTrackerProps = {}) {
                       setEditingAsset(asset);
                       setShowAssetModal(true);
                     }}
-                    className="p-1.5 text-slate-400 hover:text-brand-600 rounded-md hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                    className="p-1.5 text-slate-500 hover:text-brand-600 rounded-md hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700 transition-colors cursor-pointer"
                     title={t("assets.edit")}
                     aria-label={t("assets.edit")}
                   >
@@ -448,7 +448,7 @@ export default function AssetTracker({ onUpdate }: AssetTrackerProps = {}) {
                     onClick={() => {
                       void handleToggleArchive(asset);
                     }}
-                    className="p-1.5 text-slate-400 hover:text-brand-600 rounded-md hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                    className="p-1.5 text-slate-500 hover:text-brand-600 rounded-md hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700 transition-colors cursor-pointer"
                     title={t(
                       asset.archived ? "assets.unarchive" : "assets.archive",
                     )}
@@ -467,7 +467,7 @@ export default function AssetTracker({ onUpdate }: AssetTrackerProps = {}) {
                     onClick={() => {
                       void handleDeleteAsset(asset);
                     }}
-                    className="p-1.5 text-slate-400 hover:text-rose-600 rounded-md hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                    className="p-1.5 text-slate-500 hover:text-rose-600 rounded-md hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700 transition-colors cursor-pointer"
                     title={t("assets.delete")}
                     aria-label={t("assets.delete")}
                   >
@@ -478,7 +478,7 @@ export default function AssetTracker({ onUpdate }: AssetTrackerProps = {}) {
                     onClick={() => {
                       handleExpand(asset.id);
                     }}
-                    className="p-1.5 text-slate-400 hover:text-slate-600 rounded-md hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                    className="p-1.5 text-slate-500 hover:text-slate-700 rounded-md hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700 transition-colors cursor-pointer"
                     title={
                       expandedAssetIds.has(asset.id)
                         ? t("assets.hide_valuations")

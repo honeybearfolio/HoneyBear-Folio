@@ -231,7 +231,7 @@ describe("FireCalculator", () => {
     const netWorthInput = inputs[0]!; // Current Net Worth is 1st
 
     await waitFor(() => {
-      expect((netWorthInput as HTMLInputElement).value).toBe("65000");
+      expect((netWorthInput as HTMLInputElement).value).toBe("65,000");
     });
   });
 
@@ -263,7 +263,7 @@ describe("FireCalculator", () => {
     // Re-render: should restore from sessionStorage
     renderWithStores(<FireCalculator />);
     const inputs2 = screen.getAllByRole("textbox");
-    expect((inputs2[1] as HTMLInputElement).value).toBe("60000");
+    expect((inputs2[1] as HTMLInputElement).value).toBe("60,000");
   });
 
   it("respects user modifications over fetched data", async () => {
@@ -274,7 +274,7 @@ describe("FireCalculator", () => {
 
     // Wait for initial fetch (65000 from mock)
     await waitFor(() => {
-      expect((netWorthInput as HTMLInputElement).value).toBe("65000");
+      expect((netWorthInput as HTMLInputElement).value).toBe("65,000");
     });
 
     // User changes it to 75000 — NumberInput commits on blur
@@ -301,7 +301,7 @@ describe("FireCalculator", () => {
     const netWorthInput2 = inputs2[0]!;
 
     await waitFor(() => {
-      expect((netWorthInput2 as HTMLInputElement).value).toBe("75000");
+      expect((netWorthInput2 as HTMLInputElement).value).toBe("75,000");
     });
   });
 });

@@ -157,7 +157,7 @@ function readDatasetLabels(dataset: {
  */
 export function createSankeyTooltipLabel(
   formatNumber: ChartFormatNumber,
-): (ctx: TooltipItem<ChartType>) => string {
+): (ctx: TooltipItem<"sankey">) => string {
   return function (ctx) {
     const flow = readSankeyFlow(ctx.raw);
     if (flow) {

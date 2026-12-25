@@ -106,7 +106,7 @@ export default function FireInputsPanel({
               placeholder="0"
               maximumFractionDigits={0}
               minimumFractionDigits={0}
-              useGrouping={false}
+              useGrouping
             />
           </div>
         </div>
@@ -127,7 +127,7 @@ export default function FireInputsPanel({
               placeholder="0"
               maximumFractionDigits={0}
               minimumFractionDigits={0}
-              useGrouping={false}
+              useGrouping
             />
           </div>
         </div>
@@ -148,7 +148,7 @@ export default function FireInputsPanel({
               placeholder="0"
               maximumFractionDigits={0}
               minimumFractionDigits={0}
-              useGrouping={false}
+              useGrouping
             />
           </div>
         </div>

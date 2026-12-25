@@ -288,7 +288,9 @@ export default function AccountList({
                       }`}
                     />
                   )}
-                  <span className="font-medium truncate">{account.name}</span>
+                  <span className="font-medium truncate" title={account.name}>
+                    {account.name}
+                  </span>
                 </div>
                 <div
                   className={`flex flex-col items-end shrink-0 ml-2 ${
@@ -313,7 +315,11 @@ export default function AccountList({
                     />
                   </span>
                   {hasInvestments && (
-                    <span className="text-[0.7rem] opacity-80">
+                    <span
+                      className="text-[0.7rem] opacity-80"
+                      title={t("sidebar.cash_balance")}
+                    >
+                      {t("sidebar.cash_balance")}{" "}
                       <MaskedNumber
                         value={cashBalance}
                         options={{

@@ -165,7 +165,14 @@ function App() {
 
   if (sessionState === "loading") {
     return (
-      <div className="flex items-center justify-center h-screen bg-slate-50 dark:bg-slate-900" />
+      <div className="flex h-screen items-center justify-center bg-slate-50 dark:bg-slate-900">
+        <div className="flex flex-col items-center gap-3" role="status">
+          <div className="h-10 w-10 animate-spin rounded-full border-4 border-brand-200 border-t-brand-600 dark:border-brand-800 dark:border-t-brand-400" />
+          <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
+            {t("loading.loading_data")}
+          </p>
+        </div>
+      </div>
     );
   }
 
@@ -250,6 +257,18 @@ function MainApp({ activeSession, onSwitchSession }: MainAppProps) {
   });
   const [isResizing, setIsResizing] = useState(false);
   const [selectedAccountId, setSelectedAccountId] = useState("dashboard");
+
+  useEffect(() => {
+    const handleNavigate = (event: Event) => {
+      if (event instanceof CustomEvent && typeof event.detail === "string") {
+        setSelectedAccountId(event.detail);
+      }
+    };
+    window.addEventListener("navigate-view", handleNavigate);
+    return () => {
+      window.removeEventListener("navigate-view", handleNavigate);
+    };
+  }, []);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
   const [accounts, setAccounts] = useState<Account[]>([]);

@@ -232,12 +232,8 @@ export default function BudgetView() {
   );
   const totalSpent = spending.reduce((total, item) => total + item.amount, 0);
   const remaining = totalBudget - totalSpent;
-  const progress =
-    totalBudget > 0
-      ? (totalSpent / totalBudget) * 100
-      : totalSpent > 0
-        ? 100
-        : 0;
+  const hasBudget = totalBudget > 0;
+  const progress = hasBudget ? (totalSpent / totalBudget) * 100 : 0;
 
   async function persistRevision(
     nextLimits: BudgetLimits,
@@ -409,7 +405,9 @@ export default function BudgetView() {
                 {t("budget.total_budget")}
               </p>
               <p className="mt-1 font-semibold text-slate-700 dark:text-slate-200">
-                {formatNumber(totalBudget, { style: "currency", currency })}
+                {hasBudget
+                  ? formatNumber(totalBudget, { style: "currency", currency })
+                  : t("budget.no_budget_set")}
               </p>
             </div>
             <div>
@@ -417,9 +415,17 @@ export default function BudgetView() {
                 {t("budget.remaining")}
               </p>
               <p
-                className={`mt-1 font-semibold ${remaining < 0 ? "text-rose-600 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400"}`}
+                className={`mt-1 font-semibold ${
+                  !hasBudget
+                    ? "text-slate-500 dark:text-slate-400"
+                    : remaining < 0
+                      ? "text-rose-600 dark:text-rose-400"
+                      : "text-emerald-600 dark:text-emerald-400"
+                }`}
               >
-                {formatNumber(remaining, { style: "currency", currency })}
+                {hasBudget
+                  ? formatNumber(remaining, { style: "currency", currency })
+                  : t("budget.progress_unavailable")}
               </p>
             </div>
           </div>
@@ -427,19 +433,25 @@ export default function BudgetView() {
         <div className="mt-6">
           <div className="mb-2 flex justify-between text-xs text-slate-500 dark:text-slate-400">
             <span>{t("budget.monthly_progress")}</span>
-            <span>{Math.round(progress)}%</span>
+            <span>
+              {hasBudget
+                ? `${String(Math.round(progress))}%`
+                : t("budget.progress_unavailable")}
+            </span>
           </div>
           <div
             className="h-2.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-700"
             role="progressbar"
             aria-label={t("budget.monthly_progress")}
-            aria-valuenow={Math.min(Math.round(progress), 100)}
+            aria-valuenow={hasBudget ? Math.min(Math.round(progress), 100) : 0}
             aria-valuemin={0}
             aria-valuemax={100}
           >
             <div
-              className={`h-full rounded-full transition-all ${progress > 100 || (totalBudget === 0 && totalSpent > 0) ? "bg-rose-500" : "bg-brand-500"}`}
-              style={{ width: `${String(Math.min(progress, 100))}%` }}
+              className={`h-full rounded-full transition-all ${progress > 100 ? "bg-rose-500" : "bg-brand-500"}`}
+              style={{
+                width: `${String(hasBudget ? Math.min(progress, 100) : 0)}%`,
+              }}
             />
           </div>
         </div>

@@ -302,7 +302,7 @@ export default function InvestmentFields({
   }
 
   return (
-    <div className="flex flex-nowrap items-center gap-2 flex-1 min-w-0">
+    <div className="flex flex-wrap items-end gap-2 flex-1 min-w-0">
       {includeDate && (
         <div className="w-36 shrink-0">
           <TransactionDateField

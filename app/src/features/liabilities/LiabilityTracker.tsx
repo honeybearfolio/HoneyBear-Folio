@@ -452,7 +452,7 @@ export default function LiabilityTracker({
                       setEditingLiability(liability);
                       setShowLiabilityModal(true);
                     }}
-                    className="p-1.5 text-slate-400 hover:text-brand-600 rounded-md hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                    className="p-1.5 text-slate-500 hover:text-brand-600 rounded-md hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700 transition-colors cursor-pointer"
                     title={t("liabilities.edit")}
                     aria-label={t("liabilities.edit")}
                   >
@@ -463,7 +463,7 @@ export default function LiabilityTracker({
                     onClick={() => {
                       void handleToggleArchive(liability);
                     }}
-                    className="p-1.5 text-slate-400 hover:text-brand-600 rounded-md hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                    className="p-1.5 text-slate-500 hover:text-brand-600 rounded-md hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700 transition-colors cursor-pointer"
                     title={t(
                       liability.archived
                         ? "liabilities.unarchive"
@@ -486,7 +486,7 @@ export default function LiabilityTracker({
                     onClick={() => {
                       void handleDeleteLiability(liability);
                     }}
-                    className="p-1.5 text-slate-400 hover:text-rose-600 rounded-md hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                    className="p-1.5 text-slate-500 hover:text-rose-600 rounded-md hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700 transition-colors cursor-pointer"
                     title={t("liabilities.delete")}
                     aria-label={t("liabilities.delete")}
                   >
@@ -497,7 +497,7 @@ export default function LiabilityTracker({
                     onClick={() => {
                       handleExpand(liability.id);
                     }}
-                    className="p-1.5 text-slate-400 hover:text-slate-600 rounded-md hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                    className="p-1.5 text-slate-500 hover:text-slate-700 rounded-md hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700 transition-colors cursor-pointer"
                     title={
                       expandedLiabilityIds.has(liability.id)
                         ? t("liabilities.hide_valuations")

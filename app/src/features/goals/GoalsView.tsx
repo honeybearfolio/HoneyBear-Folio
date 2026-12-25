@@ -484,7 +484,7 @@ export default function GoalsView() {
                           setEditingGoal(goal);
                           setShowModal(true);
                         }}
-                        className="p-1.5 text-slate-400 hover:text-brand-600 rounded-md hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                        className="p-1.5 text-slate-500 hover:text-brand-600 rounded-md hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700 transition-colors cursor-pointer"
                         title={t("goals.edit")}
                         aria-label={t("goals.edit")}
                       >
@@ -495,7 +495,7 @@ export default function GoalsView() {
                         onClick={() => {
                           void handleArchive(goal, !goal.archived);
                         }}
-                        className="p-1.5 text-slate-400 hover:text-brand-600 rounded-md hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                        className="p-1.5 text-slate-500 hover:text-brand-600 rounded-md hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700 transition-colors cursor-pointer"
                         title={
                           goal.archived
                             ? t("goals.restore")
@@ -518,7 +518,7 @@ export default function GoalsView() {
                         onClick={() => {
                           void handleDelete(goal);
                         }}
-                        className="p-1.5 text-slate-400 hover:text-rose-600 rounded-md hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                        className="p-1.5 text-slate-500 hover:text-rose-600 rounded-md hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700 transition-colors cursor-pointer"
                         title={t("goals.delete")}
                         aria-label={t("goals.delete")}
                       >
@@ -534,7 +534,7 @@ export default function GoalsView() {
                             return next;
                           });
                         }}
-                        className="p-1.5 text-slate-400 hover:text-slate-600 rounded-md hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                        className="p-1.5 text-slate-500 hover:text-slate-700 rounded-md hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700 transition-colors cursor-pointer"
                         title={
                           expanded
                             ? t("goals.hide_sources")

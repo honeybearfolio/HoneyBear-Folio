@@ -851,7 +851,7 @@ export default function RulesList() {
                         onClick={() => {
                           handleEdit(rule);
                         }}
-                        className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors text-slate-400 hover:text-brand-500 cursor-pointer"
+                        className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors text-slate-500 hover:text-brand-500 dark:text-slate-300 cursor-pointer"
                         title={t("rules.edit")}
                         aria-label={t("rules.edit")}
                       >
@@ -861,7 +861,7 @@ export default function RulesList() {
                         onClick={() => {
                           void handleDelete(rule.id);
                         }}
-                        className="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-900/30 transition-colors text-slate-400 hover:text-rose-500 cursor-pointer"
+                        className="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-900/30 transition-colors text-slate-500 hover:text-rose-500 dark:text-slate-300 cursor-pointer"
                         title={t("rules.delete")}
                         aria-label={t("rules.delete")}
                       >

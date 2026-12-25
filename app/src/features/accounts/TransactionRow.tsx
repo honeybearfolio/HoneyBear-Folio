@@ -439,7 +439,14 @@ export default function TransactionRow({
               startEditing(tx);
             }}
           >
-            {tx.payee}
+            <span className="inline-flex items-center gap-2">
+              {tx.payee}
+              {account.id === "all" && tx.ticker ? (
+                <span className="rounded bg-violet-100 px-1.5 py-0.5 text-[0.7rem] font-bold uppercase text-violet-700 dark:bg-violet-900/30 dark:text-violet-300">
+                  {tx.ticker}
+                </span>
+              ) : null}
+            </span>
           </td>
 
           <td
@@ -562,7 +569,7 @@ export default function TransactionRow({
               startEditing(tx);
             }}
           >
-            {tx.amount >= 0 ? "+" : ""}
+            {tx.amount >= 0 ? "+" : "-"}
             <MaskedNumber
               value={Math.abs(tx.amount)}
               options={{
