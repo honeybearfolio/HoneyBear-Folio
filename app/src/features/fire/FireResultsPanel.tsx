@@ -203,7 +203,10 @@ export default function FireResultsPanel({
                   ticks: {
                     color: chartColors.text,
                     font: { family: "Inter", size: scaledFontPx(11) },
-                    maxTicksLimit: 10,
+                    maxTicksLimit: 6,
+                    autoSkip: true,
+                    maxRotation: 0,
+                    minRotation: 0,
                   },
                 },
               },

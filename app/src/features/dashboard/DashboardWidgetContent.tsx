@@ -142,9 +142,22 @@ export default function DashboardWidgetContent({
                 {t("error.failed_to_load")}
               </p>
             ) : budget.totalBudget <= 0 ? (
-              <p className="text-sm text-slate-500">
-                {t("dashboard.budget_not_set")}
-              </p>
+              <div className="space-y-3">
+                <p className="text-sm text-slate-500">
+                  {t("dashboard.budget_not_set")}
+                </p>
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={() => {
+                    window.dispatchEvent(
+                      new CustomEvent("navigate-view", { detail: "budget" }),
+                    );
+                  }}
+                >
+                  {t("dashboard.open_budget")}
+                </button>
+              </div>
             ) : (
               <>
                 <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">

@@ -12,6 +12,7 @@ import {
   TAG_COLOR_KEYS,
   DEFAULT_COLOR,
   TRANSFER_DEFAULT_COLOR,
+  defaultColorForCategory,
 } from "../../config/tag-colors";
 
 describe("tag-colors config", () => {
@@ -55,10 +56,11 @@ describe("useTagColors", () => {
     expect(result.current.tagColors).toEqual({});
   });
 
-  it("getTagClasses returns slate for a regular category", () => {
+  it("getTagClasses returns a stable color for a regular category", () => {
     const { result } = renderHook(() => useTagColors());
     const classes = result.current.getTagClasses("Food");
-    expect(classes).toBe(getColorClasses(DEFAULT_COLOR));
+    expect(classes).toBe(getColorClasses(defaultColorForCategory("Food")));
+    expect(classes).not.toBe(getColorClasses(DEFAULT_COLOR));
   });
 
   it("getTagClasses returns purple for Transfer by default", () => {
@@ -106,7 +108,7 @@ describe("useTagColors", () => {
     });
     expect(result.current.tagColors).toEqual({});
     expect(result.current.getTagClasses("Food")).toBe(
-      getColorClasses(DEFAULT_COLOR),
+      getColorClasses(defaultColorForCategory("Food")),
     );
   });
 

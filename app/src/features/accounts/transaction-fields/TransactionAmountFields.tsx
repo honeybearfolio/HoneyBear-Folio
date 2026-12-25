@@ -87,8 +87,8 @@ export function TransactionAmountFields({
 }: TransactionAmountFieldsProps) {
   if (variant === "form") {
     return (
-      <div className="flex flex-nowrap items-center gap-2">
-        <div className="w-28 shrink-0">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="w-32 shrink-0">
           <AmountField
             value={amount}
             onChange={onAmountChange}
@@ -96,12 +96,12 @@ export function TransactionAmountFields({
             hideLabel
           />
         </div>
-        <div className="w-28 shrink-0">
+        <div className="min-w-[14rem] flex-1">
           <CurrencyField
             value={currency}
             onChange={onCurrencyChange}
             {...(onCurrencySelected ? { onCurrencySelected } : {})}
-            variant="inline"
+            variant="form"
           />
         </div>
       </div>

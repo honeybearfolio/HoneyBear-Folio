@@ -69,7 +69,14 @@ export default function SessionPicker({ onSessionReady }: SessionPickerProps) {
       handleAsyncError({
         context: "Failed to load sessions",
         error: e,
-        setError,
+        setError: (message) => {
+          const raw = message;
+          setError(
+            /invoke|__TAURI|undefined/i.test(raw)
+              ? t("error.backend_unavailable")
+              : raw || t("error.failed_to_load"),
+          );
+        },
         detailFallback: t("error.failed_to_load"),
       });
     } finally {

@@ -101,6 +101,21 @@ export const TAG_COLOR_KEYS: string[] = Object.keys(TAG_COLORS);
 export const DEFAULT_COLOR: string = "slate";
 export const TRANSFER_DEFAULT_COLOR: string = "purple";
 
+const AUTO_COLOR_KEYS = TAG_COLOR_KEYS.filter(
+  (key) => key !== DEFAULT_COLOR && key !== TRANSFER_DEFAULT_COLOR,
+);
+
+/** Stable default badge color for a category that has no saved assignment. */
+export function defaultColorForCategory(categoryName: string): string {
+  if (!categoryName) return DEFAULT_COLOR;
+  if (categoryName === "Transfer") return TRANSFER_DEFAULT_COLOR;
+  let hash = 0;
+  for (let i = 0; i < categoryName.length; i += 1) {
+    hash = (hash * 31 + categoryName.charCodeAt(i)) >>> 0;
+  }
+  return AUTO_COLOR_KEYS[hash % AUTO_COLOR_KEYS.length] ?? DEFAULT_COLOR;
+}
+
 /**
  * Get the Tailwind badge classes for a given color key.
  * Returns combined bg + text + border classes.

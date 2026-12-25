@@ -298,7 +298,7 @@ export default function InvestmentDashboard() {
                   holdings.reduce((prev, current) =>
                     prev.roi > current.roi ? prev : current,
                   ).ticker
-                }
+                }{" "}
                 <span className="text-sm font-medium ml-2 text-slate-500 dark:text-slate-400">
                   (
                   <MaskedNumber
@@ -452,7 +452,6 @@ export default function InvestmentDashboard() {
                             value={h.currentValue}
                             options={{
                               style: "currency",
-                              maximumFractionDigits: 0,
                             }}
                           />
                         </div>

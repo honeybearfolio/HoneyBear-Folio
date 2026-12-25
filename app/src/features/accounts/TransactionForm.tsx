@@ -103,166 +103,146 @@ export default function TransactionForm({
   firstDayOfWeek,
   appCurrency,
   checkAndPrompt,
-  showInvestmentColumns = false,
 }: TransactionFormProps) {
   const { t } = useTranslation();
 
-  const columnCount =
-    6 +
-    (account.id === "all" ? 1 : 0) +
-    (showInvestmentColumns || transactionType === "investment" ? 4 : 0);
-
-  const accountSelect =
-    account.id === "all" && availableAccounts.length > 0 ? (
-      <td className="px-2 py-1.5">
-        <CustomSelect
-          value={addTargetAccount ? addTargetAccount.id : ""}
-          onChange={(val) => {
-            const selected = availableAccounts.find((a) => sameId(a.id, val));
-            setAddTargetAccount(selected || null);
-          }}
-          options={availableAccounts.map((a) => ({
-            value: a.id,
-            label: a.name,
-          }))}
-          placeholder={t("account.placeholder.select_account")}
-        />
-      </td>
-    ) : null;
-
   return (
-    <>
-      <tr className="bg-slate-50 dark:bg-slate-900/40">
-        <td colSpan={columnCount} className="!py-1.5">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold mb-0 text-slate-800 dark:text-slate-100 flex items-center gap-2">
-              <Plus className="w-4 h-4 text-brand-500" />
-              {t("account.new_transaction")}
-            </h3>
-            <div className="toggle-group">
-              <button
-                type="button"
-                onClick={() => {
-                  setTransactionType("cash");
-                }}
-                className={`toggle-group-btn ${
-                  transactionType === "cash" ? "toggle-group-btn-active" : ""
-                }`}
-              >
-                {t("dashboard.assets.cash")}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setTransactionType("investment");
-                }}
-                className={`toggle-group-btn flex items-center gap-1.5 ${
-                  transactionType === "investment"
-                    ? "toggle-group-btn-active"
-                    : ""
-                }`}
-              >
-                {t("transaction.type.investment")}
-              </button>
-            </div>
-          </div>
-        </td>
-      </tr>
-      <tr
-        className="bg-white dark:bg-slate-800"
-        onKeyDown={(event) => {
-          if (!shouldSaveEditOnEnter(event.nativeEvent)) return;
-          event.preventDefault();
-          void handleAddTransaction(event);
-        }}
-      >
-        <td className="px-2 py-1.5">
-          <TransactionDateField
-            value={date}
-            onChange={setDate}
-            dateFormat={dateFormat}
-            firstDayOfWeek={firstDayOfWeek}
-            variant="inline"
-            required
-          />
-        </td>
-        {accountSelect}
-        {transactionType === "investment" ? (
-          <InvestmentFields
-            variant="cells"
-            date={date}
-            onDateChange={setDate}
-            dateFormat={dateFormat}
-            firstDayOfWeek={firstDayOfWeek}
-            includeDate={false}
-            isBuy={isBuy}
-            onBuySellChange={setIsBuy}
-            ticker={ticker}
-            onTickerChange={setTicker}
-            onTickerQueryChange={handleTickerChange}
-            shares={shares}
-            onSharesChange={handleSharesChange}
-            pricePerShare={pricePerShare}
-            onPricePerShareChange={handlePricePerShareChange}
-            fee={fee}
-            onFeeChange={(num) => {
-              setFee(String(num));
+    <form
+      className="mb-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-md dark:border-slate-700 dark:bg-slate-800"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void handleAddTransaction(event);
+      }}
+      onKeyDown={(event) => {
+        if (!shouldSaveEditOnEnter(event.nativeEvent)) return;
+        event.preventDefault();
+        void handleAddTransaction(event);
+      }}
+    >
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h3 className="mb-0 flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-100">
+          <Plus className="h-4 w-4 text-brand-500" />
+          {t("account.new_transaction")}
+        </h3>
+        <div className="toggle-group">
+          <button
+            type="button"
+            onClick={() => {
+              setTransactionType("cash");
             }}
-            currency={selectedCurrency}
-            onCurrencyChange={setSelectedCurrency}
-            onCurrencySelected={(currency) => {
-              void checkAndPrompt(currency);
+            className={`toggle-group-btn ${
+              transactionType === "cash" ? "toggle-group-btn-active" : ""
+            }`}
+          >
+            {t("dashboard.assets.cash")}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setTransactionType("investment");
             }}
-            tickerSuggestions={tickerSuggestions}
-            showTickerSuggestions={showTickerSuggestions}
-            onShowTickerSuggestionsChange={setShowTickerSuggestions}
-            onTickerSuggestionSelect={(suggestion) => {
-              setTicker(suggestion.symbol);
-              if (suggestion.currency) {
-                setSelectedCurrency(
-                  suggestion.currency || appCurrency || "USD",
+            className={`toggle-group-btn flex items-center gap-1.5 ${
+              transactionType === "investment" ? "toggle-group-btn-active" : ""
+            }`}
+          >
+            {t("transaction.type.investment")}
+          </button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <TransactionDateField
+          value={date}
+          onChange={setDate}
+          dateFormat={dateFormat}
+          firstDayOfWeek={firstDayOfWeek}
+          variant="form"
+          required
+        />
+        {account.id === "all" && availableAccounts.length > 0 ? (
+          <div>
+            <label className="form-label">{t("import.field.account")}</label>
+            <CustomSelect
+              value={addTargetAccount ? addTargetAccount.id : ""}
+              onChange={(val) => {
+                const selected = availableAccounts.find((a) =>
+                  sameId(a.id, val),
                 );
-              }
-            }}
-          />
+                setAddTargetAccount(selected || null);
+              }}
+              options={availableAccounts.map((a) => ({
+                value: a.id,
+                label: a.name,
+              }))}
+              placeholder={t("account.placeholder.select_account")}
+            />
+          </div>
+        ) : null}
+        {transactionType === "investment" ? (
+          <div className="sm:col-span-2 xl:col-span-3">
+            <InvestmentFields
+              variant="form"
+              date={date}
+              onDateChange={setDate}
+              dateFormat={dateFormat}
+              firstDayOfWeek={firstDayOfWeek}
+              includeDate={false}
+              isBuy={isBuy}
+              onBuySellChange={setIsBuy}
+              ticker={ticker}
+              onTickerChange={setTicker}
+              onTickerQueryChange={handleTickerChange}
+              shares={shares}
+              onSharesChange={handleSharesChange}
+              pricePerShare={pricePerShare}
+              onPricePerShareChange={handlePricePerShareChange}
+              fee={fee}
+              onFeeChange={(num) => {
+                setFee(String(num));
+              }}
+              currency={selectedCurrency}
+              onCurrencyChange={setSelectedCurrency}
+              onCurrencySelected={(currency) => {
+                void checkAndPrompt(currency);
+              }}
+              tickerSuggestions={tickerSuggestions}
+              showTickerSuggestions={showTickerSuggestions}
+              onShowTickerSuggestionsChange={setShowTickerSuggestions}
+              onTickerSuggestionSelect={(suggestion) => {
+                setTicker(suggestion.symbol);
+                if (suggestion.currency) {
+                  setSelectedCurrency(
+                    suggestion.currency || appCurrency || "USD",
+                  );
+                }
+              }}
+            />
+          </div>
         ) : (
           <>
-            <td className="px-2 py-1.5">
-              <PayeeField
-                value={payee}
-                onChange={(nextPayee, isTransfer) => {
-                  setPayee(nextPayee);
-                  if (isTransfer) {
-                    setCategory("Transfer");
-                  }
-                }}
-                suggestions={payeeSuggestions}
-                availableAccounts={availableAccounts}
-                variant="inline"
-              />
-            </td>
-            <td className="px-2 py-1.5">
-              <CategoryField
-                value={category}
-                onChange={setCategory}
-                suggestions={categorySuggestions}
-                payee={payee}
-                availableAccounts={availableAccounts}
-                variant="inline"
-              />
-            </td>
-            <td className="px-2 py-1.5">
-              <NotesField value={notes} onChange={setNotes} variant="inline" />
-            </td>
-            {showInvestmentColumns && (
-              <>
-                <td className="px-2 py-1.5 text-center text-slate-400">—</td>
-                <td className="px-2 py-1.5 text-center text-slate-400">—</td>
-                <td className="px-2 py-1.5 text-center text-slate-400">—</td>
-                <td className="px-2 py-1.5 text-center text-slate-400">—</td>
-              </>
-            )}
-            <td className="px-2 py-1.5">
+            <PayeeField
+              value={payee}
+              onChange={(nextPayee, isTransfer) => {
+                setPayee(nextPayee);
+                if (isTransfer) {
+                  setCategory("Transfer");
+                }
+              }}
+              suggestions={payeeSuggestions}
+              availableAccounts={availableAccounts}
+              variant="form"
+            />
+            <CategoryField
+              value={category}
+              onChange={setCategory}
+              suggestions={categorySuggestions}
+              payee={payee}
+              availableAccounts={availableAccounts}
+              variant="form"
+            />
+            <NotesField value={notes} onChange={setNotes} variant="form" />
+            <div>
+              <label className="form-label">{t("import.field.amount")}</label>
               <TransactionAmountFields
                 amount={amount}
                 onAmountChange={(value) => {
@@ -274,22 +254,17 @@ export default function TransactionForm({
                   void checkAndPrompt(currency);
                 }}
               />
-            </td>
+            </div>
           </>
         )}
-        <td className="px-2 py-1.5 text-center">
-          <button
-            type="button"
-            className="btn-primary whitespace-nowrap"
-            onClick={(event) => {
-              void handleAddTransaction(event);
-            }}
-          >
-            <Check className="w-4 h-4" />
-            {t("account.save_transaction")}
-          </button>
-        </td>
-      </tr>
-    </>
+      </div>
+
+      <div className="mt-4 flex justify-end">
+        <button type="submit" className="btn-primary whitespace-nowrap">
+          <Check className="h-4 w-4" />
+          {t("account.save_transaction")}
+        </button>
+      </div>
+    </form>
   );
 }
