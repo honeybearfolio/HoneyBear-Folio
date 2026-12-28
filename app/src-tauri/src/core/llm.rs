@@ -499,7 +499,7 @@ pub(crate) fn build_tool_definitions() -> Vec<Value> {
             "type": "function",
             "function": {
                 "name": "get_accounts",
-                "description": "List all financial accounts with their names, balances, and currencies.",
+                "description": "List every bank, cash, and brokerage account: id, name, currency, and cash balance. The balance is cash only, not the market value of investments. This is the complete account list, not a 100-row sample. Use get_portfolio_holdings for positions and get_net_worth for total wealth.",
                 "parameters": {
                     "type": "object",
                     "properties": {},
@@ -511,33 +511,33 @@ pub(crate) fn build_tool_definitions() -> Vec<Value> {
             "type": "function",
             "function": {
                 "name": "get_transactions",
-                "description": "Get financial transactions. Can filter by account_id, category, payee, and date range (start_date / end_date in YYYY-MM-DD format). Returns id, account_id, date, payee, notes, category, amount, ticker, shares, price_per_share, fee, currency.",
+                "description": "Read posted transactions (money that already happened), newest first by date then id. Returns at most `limit` rows; when `limit` is omitted the maximum is 100. There is no offset, cursor, or page argument. A result as long as the limit is only the newest slice and can omit older matches — it is not the full ledger and must not be summed into total income, spending, holdings, or net worth. To look further back, call again with a tighter filter or an earlier end_date (the day before the oldest date already returned). Archived accounts are excluded. amount < 0 is money out (expense, transfer out, or buy); amount > 0 is money in. kind is regular, transfer, buy, or sell. Investment rows may include ticker, shares, price_per_share, and fee; current positions come from get_portfolio_holdings, upcoming bills from get_scheduled_transactions. Call get_categories or get_payees first if you need an exact category or payee string.",
                 "parameters": {
                     "type": "object",
                     "properties": {
                         "account_id": {
                             "type": "integer",
-                            "description": "Filter by account ID"
+                            "description": "Only this account id, from get_accounts. Omit to search every active account."
                         },
                         "category": {
                             "type": "string",
-                            "description": "Filter by category (exact match)"
+                            "description": "Exact category match, case-insensitive. Use a value from get_categories. Empty string matches nothing."
                         },
                         "payee": {
                             "type": "string",
-                            "description": "Filter by payee (case-insensitive contains)"
+                            "description": "Case-insensitive substring of the payee name, not an exact match. Empty string matches nothing."
                         },
                         "start_date": {
                             "type": "string",
-                            "description": "Filter transactions on or after this date (YYYY-MM-DD)"
+                            "description": "Include transactions on or after this date (YYYY-MM-DD). Inclusive."
                         },
                         "end_date": {
                             "type": "string",
-                            "description": "Filter transactions on or before this date (YYYY-MM-DD)"
+                            "description": "Include transactions on or before this date (YYYY-MM-DD). Inclusive. Set this earlier to page backward; there is no offset."
                         },
                         "limit": {
                             "type": "integer",
-                            "description": "Max number of transactions to return (default 100)"
+                            "description": "How many of the newest matches to return. Omit to use the maximum of 100. Not a page number. Do not raise this to dump the whole history; narrow the dates or other filters and call again."
                         }
                     },
                     "required": []
@@ -548,7 +548,7 @@ pub(crate) fn build_tool_definitions() -> Vec<Value> {
             "type": "function",
             "function": {
                 "name": "get_categories",
-                "description": "List all distinct transaction categories used in the database.",
+                "description": "List every distinct category on posted transactions. The list is complete and is not capped at 100. Use a returned string as the exact category filter for get_transactions.",
                 "parameters": {
                     "type": "object",
                     "properties": {},
@@ -560,7 +560,7 @@ pub(crate) fn build_tool_definitions() -> Vec<Value> {
             "type": "function",
             "function": {
                 "name": "get_payees",
-                "description": "List all distinct payee names used in transactions.",
+                "description": "List every distinct payee name on posted transactions. The list is complete and is not capped at 100. get_transactions matches payee as a case-insensitive substring of these names.",
                 "parameters": {
                     "type": "object",
                     "properties": {},
@@ -572,7 +572,7 @@ pub(crate) fn build_tool_definitions() -> Vec<Value> {
             "type": "function",
             "function": {
                 "name": "get_scheduled_transactions",
-                "description": "List all scheduled/recurring transactions with their recurrence rules.",
+                "description": "List recurring templates and their rules (interval, weekday, start and end, enabled). These are schedules, not posted ledger rows, and they are not capped at 100. Use get_transactions for charges that already posted.",
                 "parameters": {
                     "type": "object",
                     "properties": {},
@@ -584,7 +584,7 @@ pub(crate) fn build_tool_definitions() -> Vec<Value> {
             "type": "function",
             "function": {
                 "name": "get_rules",
-                "description": "List all auto-fill rules for automatic transaction categorization.",
+                "description": "List auto-categorization rules (match conditions and the fields they set). Rules are not transaction history and are not capped at 100.",
                 "parameters": {
                     "type": "object",
                     "properties": {},
@@ -596,7 +596,7 @@ pub(crate) fn build_tool_definitions() -> Vec<Value> {
             "type": "function",
             "function": {
                 "name": "get_exchange_rates",
-                "description": "List all custom exchange rates configured by the user.",
+                "description": "List exchange rates the user typed in (currency and rate). Not live market FX, and not a list of transactions.",
                 "parameters": {
                     "type": "object",
                     "properties": {},
@@ -608,7 +608,7 @@ pub(crate) fn build_tool_definitions() -> Vec<Value> {
             "type": "function",
             "function": {
                 "name": "get_assets",
-                "description": "List tracked physical assets (real estate, vehicles, jewelry, art, collectibles) with their latest valuation. Categories: real_estate, vehicle, jewelry, art, collectible, other. Returns id, name, category, currency, notes, latest_value, latest_date.",
+                "description": "List tracked physical assets (real estate, vehicles, jewelry, art, collectibles) with the latest valuation. Categories: real_estate, vehicle, jewelry, art, collectible, other. Returns id, name, category, currency, notes, latest_value, latest_date. Not bank accounts, not stocks, and not capped at 100. Use get_asset_valuations for one asset's history.",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -625,7 +625,7 @@ pub(crate) fn build_tool_definitions() -> Vec<Value> {
             "type": "function",
             "function": {
                 "name": "get_asset_valuations",
-                "description": "Get the full valuation history for a tracked asset. Returns dated value records.",
+                "description": "Full dated valuation history for one physical asset. Pass asset_id from get_assets. These are appraisal records, not transactions, and they are not capped at 100.",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -642,7 +642,7 @@ pub(crate) fn build_tool_definitions() -> Vec<Value> {
             "type": "function",
             "function": {
                 "name": "get_total_assets_value",
-                "description": "Get the total value of all tracked physical assets (sum of latest valuations per asset).",
+                "description": "Sum of each physical asset's latest valuation, converted to target_currency (default USD). Excludes bank accounts and investments. This is a total, not a 100-row transaction sample.",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -659,7 +659,7 @@ pub(crate) fn build_tool_definitions() -> Vec<Value> {
             "type": "function",
             "function": {
                 "name": "get_goals",
-                "description": "List savings goals with their target amount, optional target date, monthly contribution, and linked accounts or investments. Returns stored fields only. Live progress is not included.",
+                "description": "List savings goals: name, target amount, optional target date, monthly contribution, and linked accounts or investments. Returns those stored fields only. Does not compute live progress and does not return transactions. Not limited to 100 rows.",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -676,7 +676,7 @@ pub(crate) fn build_tool_definitions() -> Vec<Value> {
             "type": "function",
             "function": {
                 "name": "get_liabilities",
-                "description": "List tracked liabilities (mortgages, loans, credit cards) with their latest balance. Categories: mortgage, auto_loan, credit_card, student_loan, personal_loan, other. Returns id, name, category, currency, notes, latest_value, latest_date.",
+                "description": "List tracked debts with their latest balance. Categories: mortgage, auto_loan, credit_card, student_loan, personal_loan, other. Returns id, name, category, currency, notes, latest_value, latest_date. These are balances, not the individual charges; use get_transactions for posted activity. The list is complete and not capped at 100.",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -693,7 +693,7 @@ pub(crate) fn build_tool_definitions() -> Vec<Value> {
             "type": "function",
             "function": {
                 "name": "get_liability_valuations",
-                "description": "Get the full balance history for a tracked liability. Returns dated value records.",
+                "description": "Full dated balance history for one liability. Pass liability_id from get_liabilities. These are balance snapshots, not transactions, and they are not capped at 100.",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -710,7 +710,7 @@ pub(crate) fn build_tool_definitions() -> Vec<Value> {
             "type": "function",
             "function": {
                 "name": "get_total_liabilities_value",
-                "description": "Get the total balance of all tracked liabilities (sum of latest valuations per liability).",
+                "description": "Sum of each liability's latest balance, converted to target_currency (default USD). This is a total, not a 100-row transaction sample.",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -727,13 +727,13 @@ pub(crate) fn build_tool_definitions() -> Vec<Value> {
             "type": "function",
             "function": {
                 "name": "get_portfolio_holdings",
-                "description": "Get investment holdings aggregated from transactions, with current prices, values, and ROI. Uses live stock quotes when available; falls back to cached prices.",
+                "description": "Current open investment positions, aggregated from the full trade history, with price, market value, cost, and ROI. Uses live quotes when available, otherwise cached prices. Not limited to the newest 100 transactions — do not rebuild holdings by summing get_transactions. Closed positions are omitted. target_currency labels the response and does not convert each holding.",
                 "parameters": {
                     "type": "object",
                     "properties": {
                         "target_currency": {
                             "type": "string",
-                            "description": "Reference currency for context (default USD)"
+                            "description": "Label currency stored on the response (default USD). Holding amounts are not converted to it."
                         }
                     },
                     "required": []
@@ -744,7 +744,7 @@ pub(crate) fn build_tool_definitions() -> Vec<Value> {
             "type": "function",
             "function": {
                 "name": "get_net_worth",
-                "description": "Get a net worth snapshot: per-account balances and investment market values, plus tracked physical assets total, minus tracked liabilities. Uses live stock quotes when available; falls back to cached prices.",
+                "description": "One complete net-worth snapshot: each account's cash balance plus investment market value, plus physical assets, minus liabilities. Computed from full data, not from the 100-row get_transactions window. Uses live quotes when available, otherwise cached prices. Do not add up a transaction page and present it as net worth.",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -775,6 +775,7 @@ pub(crate) fn build_system_prompt(db_path: &PathBuf) -> String {
         "When presenting monetary amounts, format them nicely and include the currency.".to_string(),
         "If the user asks about something you cannot determine from the available tools, let them know.".to_string(),
         "Use get_net_worth for total wealth; use get_assets / get_asset_valuations for physical assets; use get_liabilities / get_liability_valuations for debts; use get_portfolio_holdings for investments. Use get_goals for savings goals and the accounts or investments linked to them. get_goals returns stored targets and links, not live progress.".to_string(),
+        "get_transactions returns at most 100 rows when limit is omitted, newest first, and has no page or offset. A full page is not the complete history: narrow the date range and call it again to look further back. Do not add up that page and call it total income, spending, holdings, or net worth. get_categories, get_payees, get_scheduled_transactions, get_accounts, get_assets, get_liabilities, get_goals, get_portfolio_holdings, and get_net_worth are complete results, not 100-row samples.".to_string(),
     ];
 
     // Add account context so the LLM knows what accounts exist

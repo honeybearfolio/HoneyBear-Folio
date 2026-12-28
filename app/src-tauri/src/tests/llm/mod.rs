@@ -118,6 +118,44 @@ fn test_build_tool_definitions_has_core_tools() {
     assert!(names.contains(&"get_assets".to_string()));
     assert!(names.contains(&"get_goals".to_string()));
     assert!(names.contains(&"get_liabilities".to_string()));
+
+    let description = |name: &str| -> String {
+        tools
+            .iter()
+            .find(|tool| tool["function"]["name"] == name)
+            .unwrap()["function"]["description"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    let transactions = description("get_transactions");
+    assert!(transactions.contains("100"));
+    assert!(transactions.contains("newest"));
+    assert!(transactions.contains("no offset"));
+    assert!(transactions.contains("get_portfolio_holdings"));
+    let limit = &tools
+        .iter()
+        .find(|tool| tool["function"]["name"] == "get_transactions")
+        .unwrap()["function"]["parameters"]["properties"]["limit"]["description"];
+    assert!(limit.as_str().unwrap().contains("100"));
+    assert!(limit.as_str().unwrap().contains("page"));
+
+    for name in [
+        "get_accounts",
+        "get_categories",
+        "get_payees",
+        "get_scheduled_transactions",
+        "get_assets",
+        "get_liabilities",
+        "get_portfolio_holdings",
+        "get_net_worth",
+    ] {
+        let text = description(name);
+        assert!(
+            text.contains("100"),
+            "{name} should say whether it is capped at 100 transactions"
+        );
+    }
 }
 
 #[test]
