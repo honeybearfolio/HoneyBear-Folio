@@ -257,6 +257,13 @@ function MainApp({ activeSession, onSwitchSession }: MainAppProps) {
   });
   const [isResizing, setIsResizing] = useState(false);
   const [selectedAccountId, setSelectedAccountId] = useState("dashboard");
+  // The assistant streams over a long-lived request. Unmounting it on
+  // navigation drops the listeners, so the reply finishes with nobody to
+  // receive it. Keep the view mounted after the first visit.
+  const [chatMounted, setChatMounted] = useState(false);
+  if (selectedAccountId === "chat" && !chatMounted) {
+    setChatMounted(true);
+  }
 
   useEffect(() => {
     const handleNavigate = (event: Event) => {
@@ -600,58 +607,70 @@ function MainApp({ activeSession, onSwitchSession }: MainAppProps) {
               <PanelLeftOpen size={20} />
             </button>
           </div>
-          <Suspense fallback={<ViewFallback />}>
-            {selectedAccountId === "settings" ? (
-              <SettingsView
-                activeSection={settingsSection}
-                sidebarVisibility={sidebarVisibility}
-                onChangeSidebarVisibility={setSidebarVisibility}
-              />
-            ) : selectedAccountId === "dashboard" ? (
-              <Dashboard
-                accounts={accounts}
-                marketValues={marketValues}
-                totalAssetsValue={totalAssetsValue}
-                totalLiabilitiesValue={totalLiabilitiesValue}
-              />
-            ) : selectedAccountId === "investment-dashboard" ? (
-              <InvestmentDashboard />
-            ) : selectedAccountId === "fire-calculator" ? (
-              <FireCalculator />
-            ) : selectedAccountId === "rules" ? (
-              <RulesList />
-            ) : selectedAccountId === "scheduled" ? (
-              <ScheduledList />
-            ) : selectedAccountId === "chat" ? (
-              <ChatView />
-            ) : selectedAccountId === "asset-tracker" ? (
-              <AssetTracker onUpdate={handleAccountUpdate} />
-            ) : selectedAccountId === "liability-tracker" ? (
-              <LiabilityTracker onUpdate={handleAccountUpdate} />
-            ) : selectedAccountId === "goals" ? (
-              <GoalsView />
-            ) : selectedAccountId === "budget" ? (
-              <BudgetView />
-            ) : accountForDetails ? (
-              <AccountDetails
-                key={accountForDetails.id}
-                account={accountForDetails}
-                onUpdate={handleAccountUpdate}
-              />
-            ) : (
-              <div className="flex flex-col items-center justify-center h-[80vh] text-slate-400">
-                <div className="bg-white dark:bg-slate-800 p-8 rounded-2xl shadow-xl shadow-slate-200/50 dark:shadow-none mb-8 animate-in fade-in zoom-in duration-500">
-                  <Wallet className="w-16 h-16 text-brand-500" />
-                </div>
-                <h2 className="text-3xl font-bold mb-3 text-slate-800 dark:text-slate-100 tracking-tight">
-                  {t("welcome.title")}
-                </h2>
-                <p className="text-lg text-slate-500 dark:text-slate-400 max-w-md text-center leading-relaxed">
-                  {t("welcome.select_account")}
-                </p>
+          <Suspense
+            fallback={selectedAccountId === "chat" ? <ViewFallback /> : null}
+          >
+            {chatMounted && (
+              <div
+                className={selectedAccountId === "chat" ? "contents" : "hidden"}
+                hidden={selectedAccountId !== "chat"}
+              >
+                <ChatView />
               </div>
             )}
           </Suspense>
+          {selectedAccountId !== "chat" && (
+            <Suspense fallback={<ViewFallback />}>
+              {selectedAccountId === "settings" ? (
+                <SettingsView
+                  activeSection={settingsSection}
+                  sidebarVisibility={sidebarVisibility}
+                  onChangeSidebarVisibility={setSidebarVisibility}
+                />
+              ) : selectedAccountId === "dashboard" ? (
+                <Dashboard
+                  accounts={accounts}
+                  marketValues={marketValues}
+                  totalAssetsValue={totalAssetsValue}
+                  totalLiabilitiesValue={totalLiabilitiesValue}
+                />
+              ) : selectedAccountId === "investment-dashboard" ? (
+                <InvestmentDashboard />
+              ) : selectedAccountId === "fire-calculator" ? (
+                <FireCalculator />
+              ) : selectedAccountId === "rules" ? (
+                <RulesList />
+              ) : selectedAccountId === "scheduled" ? (
+                <ScheduledList />
+              ) : selectedAccountId === "asset-tracker" ? (
+                <AssetTracker onUpdate={handleAccountUpdate} />
+              ) : selectedAccountId === "liability-tracker" ? (
+                <LiabilityTracker onUpdate={handleAccountUpdate} />
+              ) : selectedAccountId === "goals" ? (
+                <GoalsView />
+              ) : selectedAccountId === "budget" ? (
+                <BudgetView />
+              ) : accountForDetails ? (
+                <AccountDetails
+                  key={accountForDetails.id}
+                  account={accountForDetails}
+                  onUpdate={handleAccountUpdate}
+                />
+              ) : (
+                <div className="flex flex-col items-center justify-center h-[80vh] text-slate-400">
+                  <div className="bg-white dark:bg-slate-800 p-8 rounded-2xl shadow-xl shadow-slate-200/50 dark:shadow-none mb-8 animate-in fade-in zoom-in duration-500">
+                    <Wallet className="w-16 h-16 text-brand-500" />
+                  </div>
+                  <h2 className="text-3xl font-bold mb-3 text-slate-800 dark:text-slate-100 tracking-tight">
+                    {t("welcome.title")}
+                  </h2>
+                  <p className="text-lg text-slate-500 dark:text-slate-400 max-w-md text-center leading-relaxed">
+                    {t("welcome.select_account")}
+                  </p>
+                </div>
+              )}
+            </Suspense>
+          )}
         </main>
       </div>
 

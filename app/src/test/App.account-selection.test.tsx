@@ -46,12 +46,20 @@ vi.mock("../components/layout/Sidebar", () => ({
     onUpdate,
   }: {
     accounts: { id: number; name: string }[];
-    onSelectAccount: (id: number) => void;
+    onSelectAccount: (id: string | number) => void;
     onUpdate: () => void;
   }) => (
     <div data-testid="sidebar">
       <button type="button" onClick={onUpdate}>
         Refresh
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          onSelectAccount("chat");
+        }}
+      >
+        Assistant
       </button>
       {accounts.map((account) => (
         <button
@@ -255,5 +263,31 @@ describe("App account selection", () => {
       await Promise.resolve();
     });
     expect(screen.getByTestId("dashboard")).toHaveTextContent("500/200");
+  });
+
+  it("keeps the assistant alive after switching to another view", async () => {
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Assistant" }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("chat-view")).toBeVisible();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Checking" }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("account-details")).toBeInTheDocument();
+    });
+
+    const chat = screen.getByTestId("chat-view");
+    expect(chat).toBeInTheDocument();
+    expect(chat.closest("[hidden]")).not.toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Assistant" }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("chat-view")).toBeVisible();
+    });
   });
 });
