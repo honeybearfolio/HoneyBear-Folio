@@ -1,0 +1,18 @@
+export const TOOL_DISPLAY_NAMES: Record<string, string> = {
+  get_accounts: "accounts",
+  get_transactions: "transactions",
+  get_categories: "categories",
+  get_payees: "payees",
+  get_scheduled_transactions: "scheduled transactions",
+  get_rules: "rules",
+  get_exchange_rates: "exchange rates",
+  get_assets: "assets",
+  get_goals: "goals",
+  get_asset_valuations: "asset valuations",
+  get_total_assets_value: "total assets value",
+  get_liabilities: "liabilities",
+  get_liability_valuations: "liability valuations",
+  get_total_liabilities_value: "total liabilities value",
+  get_portfolio_holdings: "portfolio holdings",
+  get_net_worth: "net worth",
+};

@@ -1,5 +1,4 @@
-import { useState, useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import type { TransactionListArgs } from "../../api/tauri-client";
+import { useState, useEffect, useMemo, useRef } from "react";
 import "react-datepicker/dist/react-datepicker.css";
 import "../../styles/datepicker.css";
 import { rust } from "../../api/tauri-client";
@@ -21,95 +20,19 @@ import type {
   Rule,
   AvailableAccount,
   MenuCoords,
-  SortableTransactionKey,
 } from "./account-details-types";
 import AccountHeader from "./AccountHeader";
 import TransactionForm from "./TransactionForm";
 import TransactionList from "./TransactionList";
 import { useFormRules } from "./useFormRules";
+import { useAccountRegister } from "./useAccountRegister";
 import { handleAsyncError, logError } from "../../utils/errors";
-
-const TRANSACTION_PAGE_SIZE = 100;
-const SEARCH_DEBOUNCE_MS = 200;
-
-const NUMERIC_SORT_KEYS = new Set<SortableTransactionKey>([
-  "amount",
-  "shares",
-  "price_per_share",
-  "fee",
-]);
-
-interface PageCursor {
-  cursorDate: string;
-  cursorId: number;
-  cursorSort: string | null;
-}
-
-function transactionCursor(
-  tx: Transaction,
-  sortKey: SortableTransactionKey | null,
-): PageCursor | null {
-  const cursorId = typeof tx.id === "number" ? tx.id : Number(tx.id);
-  if (!Number.isFinite(cursorId)) return null;
-  if (!sortKey || sortKey === "date") {
-    return { cursorDate: tx.date, cursorId, cursorSort: null };
-  }
-  return {
-    cursorDate: tx.date,
-    cursorId,
-    cursorSort: sortCursorValue(tx, sortKey),
-  };
-}
-
-function sortCursorValue(tx: Transaction, key: SortableTransactionKey): string {
-  if (NUMERIC_SORT_KEYS.has(key)) {
-    const raw = tx[key];
-    const value = typeof raw === "number" ? raw : Number(raw ?? 0);
-    return Number.isFinite(value) ? String(value) : "0";
-  }
-  if (key === "account_name") return tx.account_name ?? "";
-  const raw = tx[key];
-  return raw == null ? "" : String(raw);
-}
-
-function withAccountNames(
-  rows: Transaction[],
-  names: Map<string, string>,
-): Transaction[] {
-  return rows.map((tx) => ({
-    ...tx,
-    account_name: names.get(String(tx.account_id)) ?? String(tx.account_id),
-  }));
-}
-
-function pageArgs(
-  search: string,
-  sortKey: SortableTransactionKey | null,
-  sortDir: string | null,
-  cursor: PageCursor | null,
-): TransactionListArgs {
-  return {
-    limit: TRANSACTION_PAGE_SIZE,
-    ...(cursor
-      ? {
-          cursorDate: cursor.cursorDate,
-          cursorId: cursor.cursorId,
-          ...(cursor.cursorSort != null
-            ? { cursorSort: cursor.cursorSort }
-            : {}),
-        }
-      : {}),
-    ...(search ? { search } : {}),
-    ...(sortKey ? { sortKey, sortDir } : {}),
-  };
-}
 
 export default function AccountDetails({
   account,
   onUpdate,
 }: AccountDetailsProps) {
   const { t } = useTranslation();
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [pendingOccurrences, setPendingOccurrences] = useState<
     PendingOccurrence[]
   >([]);
@@ -125,9 +48,17 @@ export default function AccountDetails({
     currency: appCurrency,
   } = useNumberFormat();
   const [isAdding, setIsAdding] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [hasMore, setHasMore] = useState(false);
+  const {
+    transactions,
+    searchQuery,
+    setSearchQuery,
+    hasMore,
+    sortConfig,
+    handleSort,
+    fetchTransactions,
+    loadMoreTransactions,
+    listKey,
+  } = useAccountRegister(account.id);
   const [payeeSuggestions, setPayeeSuggestions] = useState<
     AutocompleteSuggestion[]
   >([]);
@@ -213,52 +144,6 @@ export default function AccountDetails({
   const [fee, setFee] = useState("");
   // Removed cashAccountId/Name/Suggestions as we are unified now
   const [isBuy, setIsBuy] = useState(true);
-
-  // Sorting State. Null keeps the register order: date descending, id descending.
-  const [sortConfig, setSortConfig] = useState<{
-    key: SortableTransactionKey | null;
-    direction: string | null;
-  }>({ key: null, direction: null });
-
-  const listGeneration = useRef(0);
-  const pagingRef = useRef(false);
-  const transactionsRef = useRef<Transaction[]>([]);
-  const hasMoreRef = useRef(false);
-  const accountNamesRef = useRef<Map<string, string>>(new Map());
-  const queryRef = useRef({
-    accountId: account.id,
-    search: "",
-    sortKey: null as SortableTransactionKey | null,
-    sortDir: null as string | null,
-  });
-  const loadedAccountId = useRef(account.id);
-
-  useLayoutEffect(() => {
-    transactionsRef.current = transactions;
-    hasMoreRef.current = hasMore;
-    queryRef.current = {
-      accountId: account.id,
-      search: debouncedSearch,
-      sortKey: sortConfig.key,
-      sortDir: sortConfig.direction,
-    };
-  }, [
-    transactions,
-    hasMore,
-    account.id,
-    debouncedSearch,
-    sortConfig.key,
-    sortConfig.direction,
-  ]);
-
-  useEffect(() => {
-    const handle = window.setTimeout(() => {
-      setDebouncedSearch(searchQuery.trim());
-    }, SEARCH_DEBOUNCE_MS);
-    return () => {
-      window.clearTimeout(handle);
-    };
-  }, [searchQuery]);
 
   useFormRules(rules, {
     payee: { value: payee, set: setPayee },
@@ -353,73 +238,6 @@ export default function AccountDetails({
     }
   }
 
-  async function fetchPage(
-    cursor: PageCursor | null,
-    mode: "replace" | "append",
-    generation = listGeneration.current,
-  ) {
-    if (mode === "replace") pagingRef.current = false;
-    const query = queryRef.current;
-    const args = pageArgs(query.search, query.sortKey, query.sortDir, cursor);
-    try {
-      let rows: Transaction[];
-      if (query.accountId === "all") {
-        const names = accountNamesRef.current;
-        if (mode === "replace" || names.size === 0) {
-          const [transactionsList, accounts] = await Promise.all([
-            rust.get_all_transactions(args),
-            rust.get_accounts(),
-          ]);
-          accountNamesRef.current = new Map(
-            accounts.map((item) => [String(item.id), item.name || ""]),
-          );
-          rows = withAccountNames(transactionsList, accountNamesRef.current);
-        } else {
-          rows = withAccountNames(await rust.get_all_transactions(args), names);
-        }
-      } else {
-        rows = await rust.get_transactions({
-          ...args,
-          accountId: query.accountId,
-        });
-      }
-      if (generation !== listGeneration.current) return;
-      const more = rows.length === TRANSACTION_PAGE_SIZE;
-      hasMoreRef.current = more;
-      setHasMore(more);
-      setTransactions((prev) =>
-        mode === "append" ? [...prev, ...rows] : rows,
-      );
-    } catch (e) {
-      if (generation !== listGeneration.current) return;
-      handleAsyncError({
-        context: "Failed to fetch transactions",
-        error: e,
-        userMessage: t("error.failed_to_load"),
-        toast: (message) => {
-          showToast(message, { type: "error" });
-        },
-      });
-    }
-  }
-
-  function fetchTransactions() {
-    const generation = ++listGeneration.current;
-    return fetchPage(null, "replace", generation);
-  }
-
-  function loadMoreTransactions() {
-    if (pagingRef.current || !hasMoreRef.current) return;
-    const last = transactionsRef.current[transactionsRef.current.length - 1];
-    if (!last) return;
-    const cursor = transactionCursor(last, queryRef.current.sortKey);
-    if (!cursor) return;
-    pagingRef.current = true;
-    void fetchPage(cursor, "append").finally(() => {
-      pagingRef.current = false;
-    });
-  }
-
   async function fetchPendingOccurrences() {
     try {
       const accountId = account.id === "all" ? null : account.id;
@@ -483,22 +301,6 @@ export default function AccountDetails({
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [account.id]);
-
-  useEffect(() => {
-    if (loadedAccountId.current !== account.id) {
-      loadedAccountId.current = account.id;
-      transactionsRef.current = [];
-      hasMoreRef.current = false;
-      setTransactions([]);
-      setHasMore(false);
-    }
-    // Invalidate an in-flight page before the next fetch starts.
-    const generation = ++listGeneration.current;
-    queueMicrotask(() => {
-      void fetchPage(null, "replace", generation);
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [account.id, debouncedSearch, sortConfig.key, sortConfig.direction]);
 
   // Close menu when clicking outside, and close on scroll/resize so portal positioning doesn't get stale
   useEffect(() => {
@@ -831,23 +633,6 @@ export default function AccountDetails({
       });
     }
   }
-
-  const handleSort = (key: SortableTransactionKey) => {
-    let direction: string | null = "ascending";
-    if (sortConfig.key === key) {
-      if (sortConfig.direction === "ascending") {
-        direction = "descending";
-      } else if (sortConfig.direction === "descending") {
-        direction = null;
-      }
-    }
-    setSortConfig({
-      key: direction ? key : null,
-      direction: direction ? direction : null,
-    });
-  };
-
-  const listKey = `${String(account.id)}|${debouncedSearch}|${sortConfig.key ?? ""}|${sortConfig.direction ?? ""}`;
 
   const [accountHasTicker, setAccountHasTicker] = useState(false);
 

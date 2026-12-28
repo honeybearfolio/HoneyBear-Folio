@@ -201,6 +201,7 @@ export default function AccountHeader({
                   setIsAdding(true);
                 }}
                 className="btn-primary px-3 sm:px-5 py-3 rounded-xl font-semibold text-sm shadow-sm"
+                aria-label={t("account.add_transaction")}
               >
                 <Plus className="w-5 h-5" />
                 <span className="hidden sm:inline">
