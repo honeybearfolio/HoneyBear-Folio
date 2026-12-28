@@ -1,3 +1,4 @@
+use rusqlite::functions::FunctionFlags;
 use rusqlite::Connection;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -136,6 +137,17 @@ fn apply_connection_pragmas(conn: &Connection) -> Result<(), String> {
     conn.execute_batch(&sql).map_err(|e| e.to_string())
 }
 
+/// `SQLite`'s `LOWER` only folds ASCII; queries use `rust_lower` for all of Unicode.
+fn register_functions(conn: &Connection) -> Result<(), String> {
+    conn.create_scalar_function(
+        "rust_lower",
+        1,
+        FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
+        |ctx| Ok(ctx.get::<Option<String>>(0)?.map(|s| s.to_lowercase())),
+    )
+    .map_err(|e| e.to_string())
+}
+
 fn evict_idle_connections(pool: &mut DbPool) {
     while pool.idle_count > IDLE_CONNECTION_CAP {
         let oldest = pool
@@ -254,7 +266,9 @@ pub fn open_db(db_path: &Path) -> Result<PooledConnection, String> {
 
     match Connection::open(&path) {
         Ok(conn) => {
-            if let Err(error) = apply_connection_pragmas(&conn) {
+            if let Err(error) =
+                apply_connection_pragmas(&conn).and_then(|()| register_functions(&conn))
+            {
                 release_failed_checkout(&path);
                 return Err(error);
             }
@@ -723,9 +737,94 @@ pub fn init_db_at_path(db_path: &Path) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
 
         ensure_account_currency_totals(&mut conn)?;
+        repair_transfers(&mut conn)?;
 
         Ok(())
     })
+}
+
+/// One-time repair of transfers written by earlier versions, recorded in
+/// `user_version`. Balances are unchanged.
+fn repair_transfers(conn: &mut Connection) -> Result<(), String> {
+    let version: i64 = conn
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .map_err(|e| e.to_string())?;
+    if version >= 1 {
+        return Ok(());
+    }
+
+    let tx = conn.transaction().map_err(|e| e.to_string())?;
+
+    // Links left behind by deleted accounts may point at a missing or reused id.
+    tx.execute(
+        "UPDATE transactions SET linked_tx_id = NULL
+         WHERE linked_tx_id IS NOT NULL AND NOT EXISTS (
+             SELECT 1 FROM transactions o
+             WHERE o.id = transactions.linked_tx_id AND o.linked_tx_id = transactions.id)",
+        [],
+    )
+    .map_err(|e| e.to_string())?;
+
+    link_unlinked_transfers(&tx)?;
+
+    // Counterparts used to be written without the currency of the mirrored amount.
+    let currencies_filled = tx
+        .execute(
+            "UPDATE transactions SET currency =
+                 (SELECT o.currency FROM transactions o WHERE o.id = transactions.linked_tx_id)
+             WHERE currency IS NULL AND EXISTS (
+                 SELECT 1 FROM transactions o
+                 WHERE o.id = transactions.linked_tx_id AND o.currency IS NOT NULL
+                   AND o.amount = -transactions.amount)",
+            [],
+        )
+        .map_err(|e| e.to_string())?;
+    if currencies_filled > 0 {
+        rebuild_account_currency_totals(&tx)?;
+    }
+
+    tx.execute_batch("PRAGMA user_version = 1")
+        .map_err(|e| e.to_string())?;
+    tx.commit().map_err(|e| e.to_string())
+}
+
+/// Links transfer rows that have no `linked_tx_id`, only where each row has
+/// exactly one possible partner.
+fn link_unlinked_transfers(conn: &Connection) -> Result<(), String> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT a.id, b.id
+             FROM transactions a
+             JOIN accounts source ON source.id = a.account_id
+             JOIN transactions b ON b.date = a.date AND b.account_id != a.account_id
+             JOIN accounts target ON target.id = b.account_id
+             WHERE a.linked_tx_id IS NULL AND b.linked_tx_id IS NULL
+               AND a.category = 'Transfer' AND b.category = 'Transfer'
+               AND a.amount = -b.amount AND a.notes IS b.notes
+               AND a.payee = target.name AND b.payee = source.name",
+        )
+        .map_err(|e| e.to_string())?;
+    // Every pair appears in both directions.
+    let pairs = stmt
+        .query_map([], |row| Ok((row.get::<_, i32>(0)?, row.get::<_, i32>(1)?)))
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
+
+    let mut candidates: HashMap<i32, usize> = HashMap::new();
+    for (id, _) in &pairs {
+        *candidates.entry(*id).or_default() += 1;
+    }
+    for (id, partner) in pairs {
+        if candidates[&id] == 1 && candidates[&partner] == 1 {
+            conn.execute(
+                "UPDATE transactions SET linked_tx_id = ?1 WHERE id = ?2",
+                [partner, id],
+            )
+            .map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
 }
 
 /// Creates `account_currency_totals` and, the first time only, fills it from the ledger.

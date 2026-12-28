@@ -40,6 +40,33 @@ fn page(db_path: &Path, query: TransactionListQuery) -> Vec<Transaction> {
 }
 
 #[test]
+fn search_and_sort_fold_case_beyond_ascii() {
+    let (_dir, db_path) = setup_db();
+    let account = create_account_db(&db_path, "Checking".to_string(), 0.0, None, None).unwrap();
+    for payee in ["épicerie", "École", "Zoo"] {
+        insert(&db_path, account.id, "2024-01-01", payee, None, None, -1.0);
+    }
+
+    let payees = |query| -> Vec<String> {
+        page(&db_path, query)
+            .into_iter()
+            .map(|tx| tx.payee)
+            .collect()
+    };
+    let found = payees(TransactionListQuery {
+        search: Some("ÉPIC".to_string()),
+        ..TransactionListQuery::default()
+    });
+    assert_eq!(found, ["épicerie"]);
+
+    let sorted = payees(TransactionListQuery {
+        sort_key: Some("payee".to_string()),
+        ..TransactionListQuery::default()
+    });
+    assert_eq!(sorted, ["Zoo", "École", "épicerie"]);
+}
+
+#[test]
 fn keyset_pages_follow_date_then_id_without_overlap() {
     let (_dir, db_path) = setup_db();
     let account = create_account_db(&db_path, "Checking".to_string(), 0.0, None, None).unwrap();

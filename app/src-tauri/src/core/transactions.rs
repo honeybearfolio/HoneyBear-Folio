@@ -46,24 +46,162 @@ pub(crate) fn adjust_account_currency_total(
     Ok(())
 }
 
-/// Moves a ledger amount between account/currency buckets.
-fn apply_account_currency_total_change(
-    conn: &Connection,
-    old_account_id: i32,
-    old_currency: Option<&str>,
-    old_amount: f64,
-    new_account_id: i32,
-    new_currency: Option<&str>,
-    new_amount: f64,
-) -> Result<(), String> {
-    let same_bucket = old_account_id == new_account_id
-        && old_currency.unwrap_or("") == new_currency.unwrap_or("");
-    if same_bucket {
-        adjust_account_currency_total(conn, new_account_id, new_currency, new_amount - old_amount)
-    } else {
-        adjust_account_currency_total(conn, old_account_id, old_currency, -old_amount)?;
-        adjust_account_currency_total(conn, new_account_id, new_currency, new_amount)
+fn adjust_account_balance(conn: &Connection, account_id: i32, delta: f64) -> Result<(), String> {
+    conn.execute(
+        "UPDATE accounts SET balance = balance + ?1 WHERE id = ?2",
+        params![delta, account_id],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// The parts of a stored row that balances depend on.
+struct LedgerRow {
+    id: i32,
+    account_id: i32,
+    amount: f64,
+    currency: Option<String>,
+}
+
+impl LedgerRow {
+    fn read(row: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self {
+            id: row.get(0)?,
+            account_id: row.get(1)?,
+            amount: row.get(2)?,
+            currency: row.get(3)?,
+        })
     }
+}
+
+/// Updates account balances and per-currency totals for a row changing from `old` to `new`.
+fn move_ledger_amount(conn: &Connection, old: &LedgerRow, new: &LedgerRow) -> Result<(), String> {
+    let same_account = old.account_id == new.account_id;
+    if same_account {
+        let diff = new.amount - old.amount;
+        if diff.abs() > f64::EPSILON {
+            adjust_account_balance(conn, new.account_id, diff)?;
+        }
+    } else {
+        adjust_account_balance(conn, old.account_id, -old.amount)?;
+        adjust_account_balance(conn, new.account_id, new.amount)?;
+    }
+
+    let old_currency = old.currency.as_deref();
+    let new_currency = new.currency.as_deref();
+    if same_account && old_currency.unwrap_or("") == new_currency.unwrap_or("") {
+        adjust_account_currency_total(conn, new.account_id, new_currency, new.amount - old.amount)
+    } else {
+        adjust_account_currency_total(conn, old.account_id, old_currency, -old.amount)?;
+        adjust_account_currency_total(conn, new.account_id, new_currency, new.amount)
+    }
+}
+
+/// The other side of a transfer. Both rows must point at each other, so a stale
+/// link to a reused id is ignored.
+fn find_counterpart(conn: &Connection, id: i32) -> Result<Option<LedgerRow>, String> {
+    conn.query_row(
+        "SELECT o.id, o.account_id, o.amount, o.currency
+         FROM transactions t
+         JOIN transactions o ON o.id = t.linked_tx_id AND o.linked_tx_id = t.id
+         WHERE t.id = ?1",
+        params![id],
+        LedgerRow::read,
+    )
+    .optional()
+    .map_err(|e| e.to_string())
+}
+
+/// The account a transfer to `payee` goes to, if `payee` names another account.
+/// A blank payee is not a transfer, even if some account name is empty.
+fn find_transfer_target(
+    conn: &Connection,
+    payee: &str,
+    source_account_id: i32,
+) -> Result<Option<i32>, String> {
+    if payee.trim().is_empty() {
+        return Ok(None);
+    }
+    conn.query_row(
+        "SELECT id FROM accounts WHERE name = ?1 AND id != ?2",
+        params![payee, source_account_id],
+        |row| row.get(0),
+    )
+    .optional()
+    .map_err(|e| e.to_string())
+}
+
+fn account_name(conn: &Connection, account_id: i32) -> Result<String, String> {
+    conn.query_row(
+        "SELECT name FROM accounts WHERE id = ?1",
+        params![account_id],
+        |row| row.get(0),
+    )
+    .map_err(|e| e.to_string())
+}
+
+/// Inserts the receiving side of a transfer and links it with `source`. The
+/// amount is mirrored, so the counterpart keeps the source currency.
+fn insert_transfer_counterpart(
+    conn: &Connection,
+    source: &LedgerRow,
+    target_account_id: i32,
+    date: &str,
+    notes: Option<&str>,
+) -> Result<(), String> {
+    let source_name = account_name(conn, source.account_id)?;
+    conn.execute(
+        "INSERT INTO transactions (account_id, date, payee, notes, category, amount, currency, linked_tx_id) VALUES (?1, ?2, ?3, ?4, 'Transfer', ?5, ?6, ?7)",
+        params![target_account_id, date, source_name, notes, -source.amount, source.currency, source.id],
+    )
+    .map_err(|e| e.to_string())?;
+
+    conn.execute(
+        "UPDATE transactions SET linked_tx_id = ?1 WHERE id = ?2",
+        params![conn.last_insert_rowid(), source.id],
+    )
+    .map_err(|e| e.to_string())?;
+
+    adjust_account_balance(conn, target_account_id, -source.amount)?;
+    adjust_account_currency_total(
+        conn,
+        target_account_id,
+        source.currency.as_deref(),
+        -source.amount,
+    )
+}
+
+/// Rewrites the receiving side of a transfer to mirror `source`.
+fn sync_transfer_counterpart(
+    conn: &Connection,
+    counterpart: &LedgerRow,
+    source: &LedgerRow,
+    target_account_id: i32,
+    date: &str,
+    notes: Option<&str>,
+) -> Result<(), String> {
+    let source_name = account_name(conn, source.account_id)?;
+    conn.execute(
+        "UPDATE transactions SET account_id = ?1, date = ?2, payee = ?3, notes = ?4, category = 'Transfer', amount = ?5, currency = ?6 WHERE id = ?7",
+        params![target_account_id, date, source_name, notes, -source.amount, source.currency, counterpart.id],
+    )
+    .map_err(|e| e.to_string())?;
+
+    let updated = LedgerRow {
+        id: counterpart.id,
+        account_id: target_account_id,
+        amount: -source.amount,
+        currency: source.currency.clone(),
+    };
+    move_ledger_amount(conn, counterpart, &updated)
+}
+
+/// Deletes a row and reverts its effect on balances.
+fn delete_ledger_row(conn: &Connection, row: &LedgerRow) -> Result<(), String> {
+    conn.execute("DELETE FROM transactions WHERE id = ?1", params![row.id])
+        .map_err(|e| e.to_string())?;
+    adjust_account_balance(conn, row.account_id, -row.amount)?;
+    adjust_account_currency_total(conn, row.account_id, row.currency.as_deref(), -row.amount)
 }
 
 /// Creates a transaction, applying rules and auto-detecting transfers between accounts.
@@ -99,20 +237,9 @@ pub fn create_transaction_db(
 
         let tx = conn.transaction().map_err(|e| e.to_string())?;
 
-        // A blank payee is not a transfer, even if some account name is empty.
-        let target_account_info: Option<i32> = if final_payee.trim().is_empty() {
-            None
-        } else {
-            tx.query_row(
-                "SELECT id FROM accounts WHERE name = ?1 AND id != ?2",
-                params![final_payee, args.account_id],
-                |row| row.get(0),
-            )
-            .optional()
-            .map_err(|e| e.to_string())?
-        };
+        let target_account = find_transfer_target(&tx, &final_payee, args.account_id)?;
 
-        let final_category = if target_account_info.is_some() {
+        let final_category = if target_account.is_some() {
             Some("Transfer".to_string())
         } else {
             final_category_from_rules
@@ -133,44 +260,20 @@ pub fn create_transaction_db(
 
         adjust_account_currency_total(&tx, args.account_id, args.currency.as_deref(), args.amount)?;
 
-        if let Some(target_id) = target_account_info {
-            // Get source account name for the target transaction's payee
-            let source_name: String = tx
-                .query_row(
-                    "SELECT name FROM accounts WHERE id = ?1",
-                    params![args.account_id],
-                    |row| row.get(0),
-                )
-                .map_err(|e| e.to_string())?;
-
-            // Insert target transaction
-            tx.execute(
-            "INSERT INTO transactions (account_id, date, payee, notes, category, amount) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            params![target_id, args.date, source_name, args.notes, "Transfer", -args.amount],
-        ).map_err(|e| e.to_string())?;
-
-            // Capture inserted target transaction id and link both transactions for future sync
-            let target_tx_id = tx.last_insert_rowid() as i32;
-            tx.execute(
-                "UPDATE transactions SET linked_tx_id = ?1 WHERE id = ?2",
-                params![target_tx_id, id],
-            )
-            .map_err(|e| e.to_string())?;
-            tx.execute(
-                "UPDATE transactions SET linked_tx_id = ?1 WHERE id = ?2",
-                params![id, target_tx_id],
-            )
-            .map_err(|e| e.to_string())?;
-
-            // Update target account balance
-            tx.execute(
-                "UPDATE accounts SET balance = balance + ?1 WHERE id = ?2",
-                params![-args.amount, target_id],
-            )
-            .map_err(|e| e.to_string())?;
-
-            // The counterpart row omits currency, so it stays in the NULL bucket.
-            adjust_account_currency_total(&tx, target_id, None, -args.amount)?;
+        if let Some(target_id) = target_account {
+            let source = LedgerRow {
+                id,
+                account_id: args.account_id,
+                amount: args.amount,
+                currency: args.currency.clone(),
+            };
+            insert_transfer_counterpart(
+                &tx,
+                &source,
+                target_id,
+                &args.date,
+                args.notes.as_deref(),
+            )?;
         }
 
         tx.commit().map_err(|e| e.to_string())?;
@@ -247,13 +350,6 @@ pub fn query_chat_transactions_db(
 ) -> Result<Vec<Transaction>, String> {
     crate::db_locked!(db_path, {
         let conn = crate::db_init::open_db(db_path)?;
-        conn.create_scalar_function(
-            "rust_lower",
-            1,
-            rusqlite::functions::FunctionFlags::SQLITE_DETERMINISTIC,
-            |ctx| Ok(ctx.get::<Option<String>>(0)?.map(|s| s.to_lowercase())),
-        )
-        .map_err(|e| e.to_string())?;
         let mut stmt = conn
             .prepare(
                 "SELECT t.id, t.account_id, t.date, t.payee, t.notes, t.category, t.amount,
@@ -290,7 +386,7 @@ pub fn get_portfolio_holdings_db(
             "WITH RECURSIVE trades AS (
                 SELECT ticker, date, shares, COALESCE(price_per_share, 0) AS price,
                        COALESCE(fee, 0) AS fee,
-                       ROW_NUMBER() OVER (PARTITION BY ticker ORDER BY date ASC, id DESC) AS seq
+                       ROW_NUMBER() OVER (PARTITION BY ticker ORDER BY date ASC, id ASC) AS seq
                 FROM transactions
                 WHERE ticker IS NOT NULL AND ticker != '' AND shares IS NOT NULL AND shares != 0
                   AND account_id NOT IN (SELECT id FROM accounts WHERE archived = 1)
@@ -471,15 +567,15 @@ impl SortColumn {
     fn order_expr(self) -> &'static str {
         match self {
             Self::Date => "t.date",
-            Self::Payee => "LOWER(t.payee)",
-            Self::Category => "LOWER(IFNULL(t.category, ''))",
-            Self::Notes => "LOWER(IFNULL(t.notes, ''))",
+            Self::Payee => "rust_lower(t.payee)",
+            Self::Category => "rust_lower(IFNULL(t.category, ''))",
+            Self::Notes => "rust_lower(IFNULL(t.notes, ''))",
             Self::Amount => "IFNULL(t.amount, 0)",
             Self::Shares => "IFNULL(t.shares, 0)",
             Self::PricePerShare => "IFNULL(t.price_per_share, 0)",
             Self::Fee => "IFNULL(t.fee, 0)",
-            Self::Ticker => "LOWER(IFNULL(t.ticker, ''))",
-            Self::AccountName => "LOWER(IFNULL(a.name, ''))",
+            Self::Ticker => "rust_lower(IFNULL(t.ticker, ''))",
+            Self::AccountName => "rust_lower(IFNULL(a.name, ''))",
         }
     }
 
@@ -487,7 +583,7 @@ impl SortColumn {
     fn cursor_expr(self) -> &'static str {
         match self {
             Self::Payee | Self::Category | Self::Notes | Self::Ticker | Self::AccountName => {
-                "LOWER(?)"
+                "rust_lower(?)"
             }
             _ => "?",
         }
@@ -550,9 +646,9 @@ fn build_transaction_list_sql(query: &TransactionListQuery) -> Result<Transactio
         // Same fields the register searched in memory: date, payee, category, notes, amount.
         clauses.push(
             "(INSTR(LOWER(t.date), LOWER(?)) > 0 \
-              OR INSTR(LOWER(t.payee), LOWER(?)) > 0 \
-              OR INSTR(LOWER(IFNULL(t.category, '')), LOWER(?)) > 0 \
-              OR INSTR(LOWER(IFNULL(t.notes, '')), LOWER(?)) > 0 \
+              OR INSTR(rust_lower(t.payee), rust_lower(?)) > 0 \
+              OR INSTR(rust_lower(IFNULL(t.category, '')), rust_lower(?)) > 0 \
+              OR INSTR(rust_lower(IFNULL(t.notes, '')), rust_lower(?)) > 0 \
               OR INSTR(CASE WHEN t.amount = CAST(t.amount AS INTEGER) \
                             THEN CAST(CAST(t.amount AS INTEGER) AS TEXT) \
                             ELSE CAST(t.amount AS TEXT) END, ?) > 0)"
@@ -894,7 +990,9 @@ pub struct UpdateTransactionArgs {
 }
 
 /// Updates an existing transaction and adjusts account balances accordingly.
-/// Also syncs any linked transfer counter-transaction.
+///
+/// A linked transfer counterpart follows the change. Changing the payee moves
+/// the counterpart to the newly named account, creates one, or deletes it.
 pub fn update_transaction_db(
     db_path: &Path,
     args: UpdateTransactionArgs,
@@ -906,7 +1004,7 @@ pub fn update_transaction_db(
             date,
             payee,
             notes,
-            category,
+            mut category,
             amount,
             currency,
         } = args;
@@ -915,14 +1013,31 @@ pub fn update_transaction_db(
 
         let tx = conn.transaction().map_err(|e| e.to_string())?;
 
-        // Get old amount, account, and currency before the row changes.
-        let (old_amount, old_account_id, old_currency): (f64, i32, Option<String>) = tx
+        // Read the row before it changes.
+        let (old, old_payee, ticker): (LedgerRow, String, Option<String>) = tx
             .query_row(
-                "SELECT amount, account_id, currency FROM transactions WHERE id = ?1",
+                "SELECT id, account_id, amount, currency, payee, ticker FROM transactions WHERE id = ?1",
                 params![id],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                |row| Ok((LedgerRow::read(row)?, row.get(4)?, row.get(5)?)),
             )
             .map_err(|e| e.to_string())?;
+
+        let counterpart = find_counterpart(&tx, id)?;
+        let payee_changed = payee != old_payee;
+        // Investment rows never start a transfer.
+        let new_target = if payee_changed && ticker.is_none_or(|t| t.is_empty()) {
+            find_transfer_target(&tx, &payee, account_id)?
+        } else {
+            None
+        };
+        let stops_transfer = payee_changed && new_target.is_none();
+
+        if new_target.is_some() {
+            category = Some("Transfer".to_string());
+        } else if stops_transfer && counterpart.is_some() && category.as_deref() == Some("Transfer")
+        {
+            category = None;
+        }
 
         // Update transaction including account_id to support moving between accounts
         tx.execute(
@@ -930,131 +1045,38 @@ pub fn update_transaction_db(
         params![account_id, date, payee, notes, category, amount, currency, id],
     ).map_err(|e| e.to_string())?;
 
-        if old_account_id == account_id {
-            let diff = amount - old_amount;
-            if diff.abs() > f64::EPSILON {
-                tx.execute(
-                    "UPDATE accounts SET balance = balance + ?1 WHERE id = ?2",
-                    params![diff, account_id],
-                )
-                .map_err(|e| e.to_string())?;
-            }
-        } else {
-            // Moving transaction between accounts: revert old account and apply to new account
-            tx.execute(
-                "UPDATE accounts SET balance = balance - ?1 WHERE id = ?2",
-                params![old_amount, old_account_id],
-            )
-            .map_err(|e| e.to_string())?;
-
-            tx.execute(
-                "UPDATE accounts SET balance = balance + ?1 WHERE id = ?2",
-                params![amount, account_id],
-            )
-            .map_err(|e| e.to_string())?;
-        }
-
-        apply_account_currency_total_change(
-            &tx,
-            old_account_id,
-            old_currency.as_deref(),
-            old_amount,
+        let source = LedgerRow {
+            id,
             account_id,
-            currency.as_deref(),
             amount,
-        )?;
+            currency: currency.clone(),
+        };
+        move_ledger_amount(&tx, &old, &source)?;
 
-        // Try to find and update corresponding transfer transaction if any
-        let mut counterpart_id_opt: Option<i32> = tx
-            .query_row(
-                "SELECT linked_tx_id FROM transactions WHERE id = ?1",
-                params![id],
-                |row| row.get::<_, Option<i32>>(0),
-            )
-            .optional()
-            .map_err(|e| e.to_string())?
-            .flatten();
-
-        if counterpart_id_opt.is_none() {
-            if let Some(ref n) = notes {
-                // fallback: find by exact notes match
-                if let Some((found_id, _found_amount, _found_acc)) = tx
-                .query_row(
-                    "SELECT id, amount, account_id FROM transactions WHERE notes = ?1 AND category = 'Transfer' AND id != ?2 LIMIT 1",
-                    params![n, id],
-                    |row| Ok((row.get::<_, i32>(0)?, row.get::<_, f64>(1)?, row.get::<_, i32>(2)?)),
-                )
-                .optional()
-                .map_err(|e| e.to_string())?
-            {
-                counterpart_id_opt = Some(found_id);
-                // set linkage for future operations
+        match counterpart {
+            Some(counterpart) if stops_transfer => {
+                delete_ledger_row(&tx, &counterpart)?;
                 tx.execute(
-                    "UPDATE transactions SET linked_tx_id = ?1 WHERE id = ?2",
-                    params![found_id, id],
-                )
-                .map_err(|e| e.to_string())?;
-                tx.execute(
-                    "UPDATE transactions SET linked_tx_id = ?1 WHERE id = ?2",
-                    params![id, found_id],
+                    "UPDATE transactions SET linked_tx_id = NULL WHERE id = ?1",
+                    params![id],
                 )
                 .map_err(|e| e.to_string())?;
             }
-            }
-        }
-
-        if let Some(counterpart_id) = counterpart_id_opt {
-            // Get old amount, account, and currency for counterpart
-            if let Some((old_ctr_amount, ctr_account_id, old_ctr_currency)) = tx
-                .query_row(
-                    "SELECT amount, account_id, currency FROM transactions WHERE id = ?1",
-                    params![counterpart_id],
-                    |row| {
-                        Ok((
-                            row.get::<_, f64>(0)?,
-                            row.get::<_, i32>(1)?,
-                            row.get::<_, Option<String>>(2)?,
-                        ))
-                    },
-                )
-                .optional()
-                .map_err(|e| e.to_string())?
-            {
-                let new_ctr_amount = -amount;
-                let ctr_diff = new_ctr_amount - old_ctr_amount;
-
-                // Determine payee for counterpart (source account name)
-                let source_name: String = tx
-                    .query_row(
-                        "SELECT name FROM accounts WHERE id = ?1",
-                        params![account_id],
-                        |row| row.get(0),
-                    )
-                    .map_err(|e| e.to_string())?;
-
-                tx.execute(
-                "UPDATE transactions SET date = ?1, payee = ?2, notes = ?3, category = ?4, amount = ?5, currency = ?6 WHERE id = ?7",
-                params![date, source_name, notes, "Transfer", new_ctr_amount, currency, counterpart_id],
-            )
-            .map_err(|e| e.to_string())?;
-
-                if ctr_diff.abs() > f64::EPSILON {
-                    tx.execute(
-                        "UPDATE accounts SET balance = balance + ?1 WHERE id = ?2",
-                        params![ctr_diff, ctr_account_id],
-                    )
-                    .map_err(|e| e.to_string())?;
-                }
-
-                apply_account_currency_total_change(
+            Some(counterpart) => {
+                let target_id = new_target.unwrap_or(counterpart.account_id);
+                sync_transfer_counterpart(
                     &tx,
-                    ctr_account_id,
-                    old_ctr_currency.as_deref(),
-                    old_ctr_amount,
-                    ctr_account_id,
-                    currency.as_deref(),
-                    new_ctr_amount,
+                    &counterpart,
+                    &source,
+                    target_id,
+                    &date,
+                    notes.as_deref(),
                 )?;
+            }
+            None => {
+                if let Some(target_id) = new_target {
+                    insert_transfer_counterpart(&tx, &source, target_id, &date, notes.as_deref())?;
+                }
             }
         }
 
@@ -1115,12 +1137,24 @@ pub fn update_investment_transaction_db(
 
         let tx = conn.transaction().map_err(|e| e.to_string())?;
 
-        // Get old amount, account, and currency before the row changes.
-        let (old_amount, old_account_id, old_currency): (f64, i32, Option<String>) = tx
+        // Read the row before it changes.
+        let (old, old_payee, old_category, was_investment): (
+            LedgerRow,
+            String,
+            Option<String>,
+            bool,
+        ) = tx
             .query_row(
-                "SELECT amount, account_id, currency FROM transactions WHERE id = ?1",
+                "SELECT id, account_id, amount, currency, payee, category, shares IS NOT NULL FROM transactions WHERE id = ?1",
                 params![id],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                |row| {
+                    Ok((
+                        LedgerRow::read(row)?,
+                        row.get(4)?,
+                        row.get(5)?,
+                        row.get(6)?,
+                    ))
+                },
             )
             .map_err(|e| e.to_string())?;
 
@@ -1146,6 +1180,25 @@ pub fn update_investment_transaction_db(
             )
         });
 
+        // Keep the user's payee and category. Only a default "Buy"/"Sell" payee
+        // follows a change of direction.
+        let (default_payee, opposite_payee) = if is_buy {
+            ("Buy", "Sell")
+        } else {
+            ("Sell", "Buy")
+        };
+        let payee = if was_investment && !old_payee.trim().is_empty() && old_payee != opposite_payee
+        {
+            old_payee
+        } else {
+            default_payee.to_string()
+        };
+        let category = if was_investment {
+            old_category
+        } else {
+            Some("Investment".to_string())
+        };
+
         tx.execute(
             "UPDATE transactions SET
             account_id = ?1,
@@ -1163,9 +1216,9 @@ pub fn update_investment_transaction_db(
             params![
                 account_id,
                 date,
-                if is_buy { "Buy" } else { "Sell" },
+                payee,
                 final_notes,
-                "Investment",
+                category,
                 amount,
                 ticker,
                 investment_shares,
@@ -1177,39 +1230,13 @@ pub fn update_investment_transaction_db(
         )
         .map_err(|e| e.to_string())?;
 
-        let diff = amount - old_amount;
-        if old_account_id == account_id {
-            if diff.abs() > f64::EPSILON {
-                tx.execute(
-                    "UPDATE accounts SET balance = balance + ?1 WHERE id = ?2",
-                    params![diff, account_id],
-                )
-                .map_err(|e| e.to_string())?;
-            }
-        } else {
-            // Move transaction between accounts
-            tx.execute(
-                "UPDATE accounts SET balance = balance - ?1 WHERE id = ?2",
-                params![old_amount, old_account_id],
-            )
-            .map_err(|e| e.to_string())?;
-
-            tx.execute(
-                "UPDATE accounts SET balance = balance + ?1 WHERE id = ?2",
-                params![amount, account_id],
-            )
-            .map_err(|e| e.to_string())?;
-        }
-
-        apply_account_currency_total_change(
-            &tx,
-            old_account_id,
-            old_currency.as_deref(),
-            old_amount,
+        let updated = LedgerRow {
+            id,
             account_id,
-            currency.as_deref(),
             amount,
-        )?;
+            currency: currency.clone(),
+        };
+        move_ledger_amount(&tx, &old, &updated)?;
 
         tx.commit().map_err(|e| e.to_string())?;
 
@@ -1217,13 +1244,9 @@ pub fn update_investment_transaction_db(
             id,
             account_id,
             date,
-            payee: if is_buy {
-                "Buy".to_string()
-            } else {
-                "Sell".to_string()
-            },
+            payee,
             notes: Some(final_notes),
-            category: Some("Investment".to_string()),
+            category,
             amount,
             ticker: Some(ticker),
             shares: Some(investment_shares),
@@ -1241,88 +1264,18 @@ pub fn delete_transaction_db(db_path: &Path, id: i32) -> Result<(), String> {
 
         let tx = conn.transaction().map_err(|e| e.to_string())?;
 
-        // Get amount, account, currency, notes and linked_tx_id (if any)
-        let (amount, account_id, currency, notes, linked): (
-            f64,
-            i32,
-            Option<String>,
-            Option<String>,
-            Option<i32>,
-        ) = tx
+        let row = tx
             .query_row(
-                "SELECT amount, account_id, currency, notes, linked_tx_id FROM transactions WHERE id = ?1",
+                "SELECT id, account_id, amount, currency FROM transactions WHERE id = ?1",
                 params![id],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
+                LedgerRow::read,
             )
             .map_err(|e| e.to_string())?;
+        let counterpart = find_counterpart(&tx, id)?;
 
-        // Delete the requested transaction
-        tx.execute("DELETE FROM transactions WHERE id = ?1", params![id])
-            .map_err(|e| e.to_string())?;
-
-        tx.execute(
-            "UPDATE accounts SET balance = balance - ?1 WHERE id = ?2",
-            params![amount, account_id],
-        )
-        .map_err(|e| e.to_string())?;
-
-        adjust_account_currency_total(&tx, account_id, currency.as_deref(), -amount)?;
-
-        // If there's a linked counterpart, delete it and update its account balance
-        if let Some(linked_id) = linked {
-            if let Some((ctr_amount, ctr_account_id, ctr_currency)) = tx
-                .query_row(
-                    "SELECT amount, account_id, currency FROM transactions WHERE id = ?1",
-                    params![linked_id],
-                    |row| {
-                        Ok((
-                            row.get::<_, f64>(0)?,
-                            row.get::<_, i32>(1)?,
-                            row.get::<_, Option<String>>(2)?,
-                        ))
-                    },
-                )
-                .optional()
-                .map_err(|e| e.to_string())?
-            {
-                tx.execute("DELETE FROM transactions WHERE id = ?1", params![linked_id])
-                    .map_err(|e| e.to_string())?;
-
-                tx.execute(
-                    "UPDATE accounts SET balance = balance - ?1 WHERE id = ?2",
-                    params![ctr_amount, ctr_account_id],
-                )
-                .map_err(|e| e.to_string())?;
-
-                adjust_account_currency_total(
-                    &tx,
-                    ctr_account_id,
-                    ctr_currency.as_deref(),
-                    -ctr_amount,
-                )?;
-            }
-        } else if let Some(ref n) = notes {
-            // fallback: try to find counterpart by notes
-            if let Some((found_id, ctr_amount, ctr_account_id, ctr_currency)) = tx
-            .query_row(
-                "SELECT id, amount, account_id, currency FROM transactions WHERE notes = ?1 AND category = 'Transfer' LIMIT 1",
-                params![n],
-                |row| Ok((row.get::<_, i32>(0)?, row.get::<_, f64>(1)?, row.get::<_, i32>(2)?, row.get::<_, Option<String>>(3)?)),
-            )
-            .optional()
-            .map_err(|e| e.to_string())?
-        {
-            tx.execute("DELETE FROM transactions WHERE id = ?1", params![found_id])
-                .map_err(|e| e.to_string())?;
-
-            tx.execute(
-                "UPDATE accounts SET balance = balance - ?1 WHERE id = ?2",
-                params![ctr_amount, ctr_account_id],
-            )
-            .map_err(|e| e.to_string())?;
-
-            adjust_account_currency_total(&tx, ctr_account_id, ctr_currency.as_deref(), -ctr_amount)?;
-        }
+        delete_ledger_row(&tx, &row)?;
+        if let Some(counterpart) = counterpart {
+            delete_ledger_row(&tx, &counterpart)?;
         }
 
         tx.commit().map_err(|e| e.to_string())?;

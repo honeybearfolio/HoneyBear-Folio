@@ -74,6 +74,92 @@ fn test_update_investment_transaction_updates_balance() {
 }
 
 #[test]
+fn test_update_investment_transaction_keeps_payee_and_category() {
+    let (_dir, db_path) = setup_db();
+    let acc = crate::create_account_db(&db_path, "Invest".to_string(), 0.0, None, None).unwrap();
+    let create = |payee: Option<&str>, category: Option<&str>| {
+        crate::create_investment_transaction_db(
+            &db_path,
+            crate::CreateInvestmentTransactionArgs {
+                account_id: acc.id,
+                date: "2023-01-01".to_string(),
+                ticker: "FOO".to_string(),
+                shares: 1.0,
+                price_per_share: 100.0,
+                fee: 0.0,
+                is_buy: true,
+                currency: None,
+                payee: payee.map(str::to_string),
+                notes: None,
+                category: category.map(str::to_string),
+            },
+        )
+        .unwrap()
+    };
+    let sell = |id: i32| {
+        crate::update_investment_transaction_db(
+            &db_path,
+            crate::UpdateInvestmentTransactionArgs {
+                id,
+                account_id: acc.id,
+                date: "2023-01-01".to_string(),
+                ticker: "FOO".to_string(),
+                shares: 1.0,
+                price_per_share: 100.0,
+                fee: 0.0,
+                is_buy: false,
+                notes: None,
+                currency: None,
+            },
+        )
+        .unwrap()
+    };
+
+    let custom = sell(create(Some("Broker"), Some("Savings plan")).id);
+    assert_eq!(custom.payee, "Broker");
+    assert_eq!(custom.category.as_deref(), Some("Savings plan"));
+
+    // A default payee still follows the direction.
+    assert_eq!(sell(create(None, None).id).payee, "Sell");
+}
+
+/// Sell everything and buy again on one day: entry order decides the cost basis.
+#[test]
+fn test_same_day_trades_are_processed_in_entry_order() {
+    let (_dir, db_path) = setup_db();
+    let acc = crate::create_account_db(&db_path, "Invest".to_string(), 0.0, None, None).unwrap();
+    for (shares, price_per_share, is_buy) in
+        [(10.0, 10.0, true), (10.0, 10.0, false), (1.0, 100.0, true)]
+    {
+        crate::create_investment_transaction_db(
+            &db_path,
+            crate::CreateInvestmentTransactionArgs {
+                account_id: acc.id,
+                date: "2023-01-01".to_string(),
+                ticker: "FOO".to_string(),
+                shares,
+                price_per_share,
+                fee: 0.0,
+                is_buy,
+                currency: None,
+                payee: None,
+                notes: None,
+                category: None,
+            },
+        )
+        .unwrap();
+    }
+
+    let from_db = crate::transactions::get_portfolio_holdings_db(&db_path).unwrap();
+    assert_eq!(from_db.current_holdings[0].cost_basis, 100.0);
+
+    // The register lists newest first, which must not change the result.
+    let listed = crate::get_transactions_db(&db_path, acc.id).unwrap();
+    let from_list = crate::calculations::build_holdings_from_transactions_logic(&listed);
+    assert_eq!(from_list.current_holdings[0].cost_basis, 100.0);
+}
+
+#[test]
 fn test_update_investment_transaction_custom_notes() {
     let (_dir, db_path) = setup_db();
     let acc = crate::create_account_db(&db_path, "Invest".to_string(), 1000.0, None, None).unwrap();

@@ -183,7 +183,7 @@ pub fn build_holdings_from_transactions_logic(transactions: &[Transaction]) -> H
                 && tx.shares.is_some_and(|shares| shares != 0.0)
         })
         .collect::<Vec<_>>();
-    txs.sort_by(|a, b| a.date.cmp(&b.date));
+    txs.sort_by(|a, b| a.date.cmp(&b.date).then(a.id.cmp(&b.id)));
 
     let mut first_trade_date: Option<String> = None;
     let mut holding_map: HashMap<String, Holding> = HashMap::new();

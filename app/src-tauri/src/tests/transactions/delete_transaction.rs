@@ -105,7 +105,7 @@ fn test_delete_transaction_deletes_linked_counterpart() {
 }
 
 #[test]
-fn test_delete_transaction_fallback_by_notes() {
+fn test_delete_transaction_removes_both_sides_of_a_repaired_legacy_transfer() {
     let (_dir, db_path) = setup_db();
     let acc1 = crate::create_account_db(&db_path, "Acc1".to_string(), 100.0, None, None).unwrap();
     let acc2 = crate::create_account_db(&db_path, "Acc2".to_string(), 0.0, None, None).unwrap();
@@ -136,7 +136,11 @@ fn test_delete_transaction_fallback_by_notes() {
     )
     .unwrap();
 
-    // Now delete tx1 (it has no linked_tx_id but notes match), delete should remove both
+    // A database from an earlier version is repaired when it is next opened.
+    conn.execute_batch("PRAGMA user_version = 0").unwrap();
+    crate::init_db_at_path(&db_path).unwrap();
+
+    // Now delete tx1, the repaired link should remove both
     crate::delete_transaction_db(&db_path, tx1_id).unwrap();
 
     let txs1 = crate::get_transactions_db(&db_path, acc1.id).unwrap();
