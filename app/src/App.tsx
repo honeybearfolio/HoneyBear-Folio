@@ -261,10 +261,9 @@ function MainApp({ activeSession, onSwitchSession }: MainAppProps) {
   // navigation drops the listeners, so the reply finishes with nobody to
   // receive it. Keep the view mounted after the first visit.
   const [chatMounted, setChatMounted] = useState(false);
-
-  useEffect(() => {
-    if (selectedAccountId === "chat") setChatMounted(true);
-  }, [selectedAccountId]);
+  if (selectedAccountId === "chat" && !chatMounted) {
+    setChatMounted(true);
+  }
 
   useEffect(() => {
     const handleNavigate = (event: Event) => {
