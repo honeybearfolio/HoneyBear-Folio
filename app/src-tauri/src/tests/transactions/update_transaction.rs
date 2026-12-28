@@ -61,7 +61,7 @@ fn test_update_transaction_missing_id_should_error() {
 }
 
 #[test]
-fn test_update_transaction_finds_counterpart_by_notes() {
+fn test_update_transaction_syncs_a_repaired_legacy_transfer() {
     let (_dir, db_path) = setup_db();
     let acc1 = crate::create_account_db(&db_path, "Acc1".to_string(), 100.0, None, None).unwrap();
     let acc2 = crate::create_account_db(&db_path, "Acc2".to_string(), 0.0, None, None).unwrap();
@@ -92,7 +92,11 @@ fn test_update_transaction_finds_counterpart_by_notes() {
     )
     .unwrap();
 
-    // Now update tx1 amount to -60.0 using update_transaction_db which should find counterpart by notes
+    // A database from an earlier version is repaired when it is next opened.
+    conn.execute_batch("PRAGMA user_version = 0").unwrap();
+    crate::init_db_at_path(&db_path).unwrap();
+
+    // Now update tx1 amount to -60.0, the repaired link should carry it over
     let args = crate::UpdateTransactionArgs {
         id: tx1_id,
         account_id: acc1.id,

@@ -250,7 +250,7 @@ fn test_summary_reads_currency_totals_updated_with_the_ledger() {
 }
 
 #[test]
-fn test_transfer_counterpart_uses_the_null_currency_bucket() {
+fn test_transfer_counterpart_keeps_the_source_currency() {
     let (_dir, db_path) = setup_db();
     let source = crate::create_account_db(
         &db_path,
@@ -289,8 +289,8 @@ fn test_transfer_counterpart_uses_the_null_currency_bucket() {
 
     let as_gbp = crate::get_accounts_summary_db(&db_path, "GBP").unwrap();
     assert_eq!(currency_amount(&as_gbp, source.id, "EUR"), -20.0);
-    assert_eq!(currency_amount(&as_gbp, target.id, "GBP"), 20.0);
-    assert_eq!(currency_amount(&as_gbp, target.id, "USD"), 0.0);
+    assert_eq!(currency_amount(&as_gbp, target.id, "EUR"), 20.0);
+    assert_eq!(currency_amount(&as_gbp, target.id, "GBP"), 0.0);
 }
 
 #[test]

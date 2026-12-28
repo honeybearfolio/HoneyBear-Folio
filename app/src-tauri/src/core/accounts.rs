@@ -1,5 +1,5 @@
 use crate::models::{Account, AccountsSummary};
-use rusqlite::{params, OptionalExtension};
+use rusqlite::{params, Connection, OptionalExtension};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use tauri::AppHandle;
@@ -103,6 +103,31 @@ pub fn create_account_db(
     })
 }
 
+/// Keeps transfers and scheduled transfers naming this account by its new name.
+/// Call before the account row is renamed.
+fn rename_transfer_payees(
+    conn: &Connection,
+    account_id: i32,
+    new_name: &str,
+) -> Result<(), String> {
+    conn.execute(
+        "UPDATE transactions SET payee = ?2
+         WHERE payee = (SELECT name FROM accounts WHERE id = ?1)
+           AND (linked_tx_id IN (SELECT id FROM transactions WHERE account_id = ?1)
+                OR (linked_tx_id IS NULL AND category = 'Transfer'))",
+        params![account_id, new_name],
+    )
+    .map_err(|e| e.to_string())?;
+    conn.execute(
+        "UPDATE scheduled_transactions SET payee = ?2
+         WHERE payee = (SELECT name FROM accounts WHERE id = ?1)
+           AND transaction_type = 'regular'",
+        params![account_id, new_name],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 /// Renames an account by ID. Enforces case-insensitive name uniqueness.
 pub fn rename_account_db(db_path: &Path, id: i32, new_name: String) -> Result<Account, String> {
     crate::db_locked!(db_path, {
@@ -111,11 +136,12 @@ pub fn rename_account_db(db_path: &Path, id: i32, new_name: String) -> Result<Ac
             return Err("Account name cannot be empty or whitespace-only".to_string());
         }
 
-        let conn = crate::db_init::open_db(db_path)?;
+        let mut conn = crate::db_init::open_db(db_path)?;
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
 
         // Check for duplicate name (case-insensitive) excluding this account id
         {
-            let mut stmt_check = conn
+            let mut stmt_check = tx
                 .prepare("SELECT id FROM accounts WHERE LOWER(name) = LOWER(?1) LIMIT 1")
                 .map_err(|e| e.to_string())?;
             let dup: Option<i32> = stmt_check
@@ -129,11 +155,14 @@ pub fn rename_account_db(db_path: &Path, id: i32, new_name: String) -> Result<Ac
             }
         }
 
-        conn.execute(
+        rename_transfer_payees(&tx, id, &new_trim)?;
+
+        tx.execute(
             "UPDATE accounts SET name = ?1 WHERE id = ?2",
             params![new_trim, id],
         )
         .map_err(|e| e.to_string())?;
+        tx.commit().map_err(|e| e.to_string())?;
 
         let mut stmt = conn
             .prepare("SELECT id, name, balance, currency, archived FROM accounts WHERE id = ?1")
@@ -169,11 +198,12 @@ pub fn update_account_db(
             return Err("Account name cannot be empty or whitespace-only".to_string());
         }
 
-        let conn = crate::db_init::open_db(db_path)?;
+        let mut conn = crate::db_init::open_db(db_path)?;
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
 
         // Check for duplicate name (case-insensitive) excluding this account id
         {
-            let mut stmt_check = conn
+            let mut stmt_check = tx
                 .prepare("SELECT id FROM accounts WHERE LOWER(name) = LOWER(?1) LIMIT 1")
                 .map_err(|e| e.to_string())?;
             let dup: Option<i32> = stmt_check
@@ -187,11 +217,14 @@ pub fn update_account_db(
             }
         }
 
-        conn.execute(
+        rename_transfer_payees(&tx, id, &name_trimmed)?;
+
+        tx.execute(
             "UPDATE accounts SET name = ?1, currency = ?2 WHERE id = ?3",
             params![name_trimmed, currency, id],
         )
         .map_err(|e| e.to_string())?;
+        tx.commit().map_err(|e| e.to_string())?;
 
         let mut stmt = conn
             .prepare("SELECT id, name, balance, currency, archived FROM accounts WHERE id = ?1")
@@ -220,6 +253,14 @@ pub fn delete_account_db(db_path: &Path, id: i32) -> Result<(), String> {
         let mut conn = crate::db_init::open_db(db_path)?;
 
         let tx = conn.transaction().map_err(|e| e.to_string())?;
+
+        // Transfers in other accounts stay, but must not keep links to deleted ids.
+        tx.execute(
+            "UPDATE transactions SET linked_tx_id = NULL
+             WHERE linked_tx_id IN (SELECT id FROM transactions WHERE account_id = ?1)",
+            params![id],
+        )
+        .map_err(|e| e.to_string())?;
 
         // Delete all transactions for this account
         tx.execute(
