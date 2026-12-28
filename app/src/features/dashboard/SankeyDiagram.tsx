@@ -15,6 +15,7 @@ import {
   createSankeyTooltipLabel,
 } from "../../utils/chartTooltip";
 import { readFontScale, scaledFontPx } from "../../utils/font-scale";
+import { isTransfer } from "../../utils/transaction-kind";
 import { useTranslation } from "react-i18next";
 import useIsDark from "../../hooks/useIsDark";
 import useChartColors from "../../hooks/useChartColors";
@@ -27,6 +28,8 @@ interface Transaction {
   category?: string;
   account_id: string | number;
   date: string;
+  kind?: string;
+  ticker?: string;
 }
 
 interface AccountMapEntry {
@@ -91,8 +94,7 @@ export default function SankeyDiagram({
     const endStr = `${String(endDate.getFullYear())}-${String(endDate.getMonth() + 1).padStart(2, "0")}-${String(endDate.getDate()).padStart(2, "0")}`;
 
     const relevantTransactions = transactions.filter(
-      (t) =>
-        t.category !== "Transfer" && t.date >= startStr && t.date <= endStr,
+      (t) => !isTransfer(t) && t.date >= startStr && t.date <= endStr,
     );
 
     if (relevantTransactions.length === 0) return { empty: true };

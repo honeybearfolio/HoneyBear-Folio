@@ -17,7 +17,15 @@
     "shell:allow-open",
     {
       "identifier": "fs:scope",
-      "allow": ["**"]
+      "allow": [
+        "$HOME/**",
+        "$DOCUMENT/**",
+        "$DOWNLOAD/**",
+        "$DESKTOP/**",
+        "$APPDATA/**",
+        "$APPLOCALDATA/**",
+        "$TEMP/**"
+      ]
     }
   ]
 }

@@ -52,7 +52,7 @@ fn test_delete_account_removes_scheduled_transactions() {
     {
         let conn = rusqlite::Connection::open(&db_path).unwrap();
         conn.execute(
-            "INSERT INTO scheduled_transactions (account_id, payee, amount, start_date) VALUES (?1, 'Rent', -10.0, '2024-01-01')",
+            "INSERT INTO scheduled_transactions (account_id, payee, amount_e4, start_date) VALUES (?1, 'Rent', -100000, '2024-01-01')",
             rusqlite::params![account.id],
         )
         .unwrap();

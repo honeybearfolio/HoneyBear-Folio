@@ -95,7 +95,55 @@ pub fn default_exchange_rate() -> f64 {
     1.0
 }
 
-#[derive(Clone, Serialize, Deserialize, Debug)]
+/// What a ledger row is. The database derives it from the row's link, shares
+/// and category (see the `kind` column in `migrations.rs`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TransactionKind {
+    #[default]
+    Regular,
+    Transfer,
+    Buy,
+    Sell,
+}
+
+impl rusqlite::types::FromSql for TransactionKind {
+    fn column_result(value: rusqlite::types::ValueRef<'_>) -> rusqlite::types::FromSqlResult<Self> {
+        match value.as_str()? {
+            "regular" => Ok(Self::Regular),
+            "transfer" => Ok(Self::Transfer),
+            "buy" => Ok(Self::Buy),
+            "sell" => Ok(Self::Sell),
+            other => Err(rusqlite::types::FromSqlError::Other(
+                format!("unknown transaction kind: {other}").into(),
+            )),
+        }
+    }
+}
+
+impl Transaction {
+    /// Transfers are identified by [`TransactionKind`], with the legacy
+    /// `"Transfer"` category as a fallback for in-memory rows.
+    #[must_use]
+    pub fn is_transfer(&self) -> bool {
+        self.kind == TransactionKind::Transfer
+            || (self.kind == TransactionKind::Regular
+                && self.category.as_deref() == Some("Transfer"))
+    }
+
+    /// Buys and sells are identified by [`TransactionKind`], with a ticker as a
+    /// fallback for in-memory rows.
+    #[must_use]
+    pub fn is_trade(&self) -> bool {
+        matches!(self.kind, TransactionKind::Buy | TransactionKind::Sell)
+            || self
+                .ticker
+                .as_deref()
+                .is_some_and(|ticker| !ticker.is_empty())
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize, Debug, Default)]
 pub struct Transaction {
     pub id: i32,
     pub account_id: i32,
@@ -109,6 +157,8 @@ pub struct Transaction {
     pub price_per_share: Option<f64>,
     pub fee: Option<f64>,
     pub currency: Option<String>,
+    #[serde(default)]
+    pub kind: TransactionKind,
 }
 
 /// A single condition within a rule

@@ -2,6 +2,7 @@ import type { Transaction } from "../../api/types";
 import { STORAGE_KEYS } from "../../constants/app";
 import { parseCalendarDate } from "../../utils/format";
 import { readPortfolioPreference } from "../../stores/portfolio-preferences";
+import { isTrade, isTransfer } from "../../utils/transaction-kind";
 
 export type BudgetLimits = Record<string, number>;
 
@@ -220,9 +221,9 @@ export function getMonthlySpending({
     if (
       !transaction.date.startsWith(`${month}-`) ||
       transaction.amount >= 0 ||
-      transaction.category?.toLowerCase() === "transfer" ||
+      isTransfer(transaction) ||
       transaction.category?.toLowerCase() === "investment" ||
-      transaction.ticker
+      isTrade(transaction)
     ) {
       continue;
     }

@@ -15,6 +15,7 @@ fn create_base_transaction() -> Transaction {
         price_per_share: None,
         fee: None,
         currency: Some("USD".to_string()),
+        kind: crate::TransactionKind::default(),
     }
 }
 

@@ -379,29 +379,36 @@ pub fn init_db_at_path(db_path: &Path) -> Result<(), String> {
     let db_ref = db_path;
     crate::db_locked!(db_ref, {
         let mut conn = open_db(db_ref)?;
+        crate::migrations::migrate(&mut conn, db_ref)
+    })
+}
 
-        conn.execute(
-            "CREATE TABLE IF NOT EXISTS portfolio_preferences (
+/// Migration 1: the schema as it stood before versioned migrations. Databases
+/// from those releases are at version 0, or at version 1 if the transfer repair
+/// already ran, and may lack some tables or columns.
+pub(crate) fn create_baseline_schema(conn: &Connection) -> Result<(), String> {
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS portfolio_preferences (
                 key TEXT PRIMARY KEY NOT NULL,
                 value TEXT NOT NULL
             )",
-            [],
-        )
-        .map_err(|e| e.to_string())?;
+        [],
+    )
+    .map_err(|e| e.to_string())?;
 
-        conn.execute(
-            "CREATE TABLE IF NOT EXISTS accounts (
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS accounts (
             id INTEGER PRIMARY KEY,
             name TEXT NOT NULL,
             balance REAL NOT NULL,
             kind TEXT DEFAULT 'cash'
         )",
-            [],
-        )
-        .map_err(|e| e.to_string())?;
+        [],
+    )
+    .map_err(|e| e.to_string())?;
 
-        conn.execute(
-            "CREATE TABLE IF NOT EXISTS transactions (
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS transactions (
             id INTEGER PRIMARY KEY,
             account_id INTEGER NOT NULL,
             date TEXT NOT NULL,
@@ -415,93 +422,37 @@ pub fn init_db_at_path(db_path: &Path) -> Result<(), String> {
             fee REAL,
             FOREIGN KEY(account_id) REFERENCES accounts(id)
         )",
-            [],
-        )
-        .map_err(|e| e.to_string())?;
+        [],
+    )
+    .map_err(|e| e.to_string())?;
 
-        // Migrate transactions: check all needed columns in a single PRAGMA call
-        {
-            let mut stmt = conn
-                .prepare("PRAGMA table_info(transactions)")
-                .map_err(|e| e.to_string())?;
-            let col_iter = stmt
-                .query_map([], |row| row.get::<_, String>(1))
-                .map_err(|e| e.to_string())?;
-            let cols: std::collections::HashSet<String> = col_iter.flatten().collect();
+    add_column_if_missing(conn, "transactions", "linked_tx_id", "INTEGER")?;
+    add_column_if_missing(conn, "transactions", "currency", "TEXT")?;
+    add_column_if_missing(conn, "accounts", "currency", "TEXT")?;
 
-            if !cols.contains("linked_tx_id") {
-                match conn.execute(
-                    "ALTER TABLE transactions ADD COLUMN linked_tx_id INTEGER",
-                    [],
-                ) {
-                    Ok(_) => {}
-                    Err(e) => {
-                        let s = e.to_string();
-                        if !s.contains("duplicate column name") && !s.contains("already exists") {
-                            return Err(s);
-                        }
-                    }
-                }
-            }
-            if !cols.contains("currency") {
-                match conn.execute("ALTER TABLE transactions ADD COLUMN currency TEXT", []) {
-                    Ok(_) => {}
-                    Err(e) => {
-                        let s = e.to_string();
-                        if !s.contains("duplicate column name") && !s.contains("already exists") {
-                            return Err(s);
-                        }
-                    }
-                }
-            }
-        }
-
-        // Migrate accounts: check currency column
-        {
-            let mut stmt = conn
-                .prepare("PRAGMA table_info(accounts)")
-                .map_err(|e| e.to_string())?;
-            let col_iter = stmt
-                .query_map([], |row| row.get::<_, String>(1))
-                .map_err(|e| e.to_string())?;
-            let cols: std::collections::HashSet<String> = col_iter.flatten().collect();
-
-            if !cols.contains("currency") {
-                match conn.execute("ALTER TABLE accounts ADD COLUMN currency TEXT", []) {
-                    Ok(_) => {}
-                    Err(e) => {
-                        let s = e.to_string();
-                        if !s.contains("duplicate column name") && !s.contains("already exists") {
-                            return Err(s);
-                        }
-                    }
-                }
-            }
-        }
-
-        conn.execute(
-            "CREATE TABLE IF NOT EXISTS stock_prices (
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS stock_prices (
             ticker TEXT PRIMARY KEY,
             price REAL NOT NULL,
             last_updated TEXT NOT NULL
         )",
-            [],
-        )
-        .map_err(|e| e.to_string())?;
+        [],
+    )
+    .map_err(|e| e.to_string())?;
 
-        conn.execute(
-            "CREATE TABLE IF NOT EXISTS daily_stock_prices (
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS daily_stock_prices (
             ticker TEXT NOT NULL,
             date TEXT NOT NULL,
             price REAL NOT NULL,
             PRIMARY KEY (ticker, date)
         )",
-            [],
-        )
-        .map_err(|e| e.to_string())?;
+        [],
+    )
+    .map_err(|e| e.to_string())?;
 
-        conn.execute(
-            "CREATE TABLE IF NOT EXISTS rules (
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS rules (
             id INTEGER PRIMARY KEY,
             priority INTEGER NOT NULL DEFAULT 0,
             match_field TEXT NOT NULL,
@@ -512,35 +463,26 @@ pub fn init_db_at_path(db_path: &Path) -> Result<(), String> {
             conditions TEXT NOT NULL DEFAULT '[]',
             actions TEXT NOT NULL DEFAULT '[]'
         )",
-            [],
-        )
-        .map_err(|e| e.to_string())?;
+        [],
+    )
+    .map_err(|e| e.to_string())?;
 
-        // Migration: Add new columns to existing rules table if they don't exist
-        let _ = conn.execute(
-            "ALTER TABLE rules ADD COLUMN logic TEXT NOT NULL DEFAULT 'and'",
-            [],
-        );
-        let _ = conn.execute(
-            "ALTER TABLE rules ADD COLUMN conditions TEXT NOT NULL DEFAULT '[]'",
-            [],
-        );
-        let _ = conn.execute(
-            "ALTER TABLE rules ADD COLUMN actions TEXT NOT NULL DEFAULT '[]'",
-            [],
-        );
+    // Rules created before multiple conditions and actions.
+    add_column_if_missing(conn, "rules", "logic", "TEXT NOT NULL DEFAULT 'and'")?;
+    add_column_if_missing(conn, "rules", "conditions", "TEXT NOT NULL DEFAULT '[]'")?;
+    add_column_if_missing(conn, "rules", "actions", "TEXT NOT NULL DEFAULT '[]'")?;
 
-        conn.execute(
-            "CREATE TABLE IF NOT EXISTS custom_exchange_rates (
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS custom_exchange_rates (
             currency TEXT PRIMARY KEY,
             rate REAL NOT NULL
         )",
-            [],
-        )
-        .map_err(|e| e.to_string())?;
+        [],
+    )
+    .map_err(|e| e.to_string())?;
 
-        conn.execute(
-            "CREATE TABLE IF NOT EXISTS scheduled_transactions (
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS scheduled_transactions (
             id INTEGER PRIMARY KEY,
             account_id INTEGER NOT NULL,
             payee TEXT NOT NULL,
@@ -568,23 +510,23 @@ pub fn init_db_at_path(db_path: &Path) -> Result<(), String> {
             is_buy INTEGER,
             FOREIGN KEY(account_id) REFERENCES accounts(id)
         )",
-            [],
-        )
-        .map_err(|e| e.to_string())?;
+        [],
+    )
+    .map_err(|e| e.to_string())?;
 
-        conn.execute(
-            "CREATE TABLE IF NOT EXISTS chat_conversations (
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS chat_conversations (
             id INTEGER PRIMARY KEY,
             title TEXT NOT NULL,
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL
         )",
-            [],
-        )
-        .map_err(|e| e.to_string())?;
+        [],
+    )
+    .map_err(|e| e.to_string())?;
 
-        conn.execute(
-            "CREATE TABLE IF NOT EXISTS chat_messages (
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS chat_messages (
             id INTEGER PRIMARY KEY,
             conversation_id INTEGER NOT NULL,
             role TEXT NOT NULL,
@@ -594,92 +536,79 @@ pub fn init_db_at_path(db_path: &Path) -> Result<(), String> {
             created_at TEXT NOT NULL,
             FOREIGN KEY(conversation_id) REFERENCES chat_conversations(id) ON DELETE CASCADE
         )",
-            [],
-        )
-        .map_err(|e| e.to_string())?;
-
-        // Migration: Add investment columns to existing scheduled_transactions table
-        let _ = conn.execute(
-        "ALTER TABLE scheduled_transactions ADD COLUMN transaction_type TEXT NOT NULL DEFAULT 'regular'",
         [],
-    );
-        let _ = conn.execute(
-            "ALTER TABLE scheduled_transactions ADD COLUMN ticker TEXT",
-            [],
-        );
-        let _ = conn.execute(
-            "ALTER TABLE scheduled_transactions ADD COLUMN shares REAL",
-            [],
-        );
-        let _ = conn.execute(
-            "ALTER TABLE scheduled_transactions ADD COLUMN price_per_share REAL",
-            [],
-        );
-        let _ = conn.execute("ALTER TABLE scheduled_transactions ADD COLUMN fee REAL", []);
-        let _ = conn.execute(
-            "ALTER TABLE scheduled_transactions ADD COLUMN is_buy INTEGER",
-            [],
-        );
+    )
+    .map_err(|e| e.to_string())?;
 
-        // Migration: Add thinking column to chat_messages
-        let _ = conn.execute("ALTER TABLE chat_messages ADD COLUMN thinking TEXT", []);
+    // Scheduled investments and chat reasoning were added later.
+    for (column, declaration) in [
+        ("transaction_type", "TEXT NOT NULL DEFAULT 'regular'"),
+        ("ticker", "TEXT"),
+        ("shares", "REAL"),
+        ("price_per_share", "REAL"),
+        ("fee", "REAL"),
+        ("is_buy", "INTEGER"),
+    ] {
+        add_column_if_missing(conn, "scheduled_transactions", column, declaration)?;
+    }
+    add_column_if_missing(conn, "chat_messages", "thinking", "TEXT")?;
 
-        // Asset tracking tables
-        conn.execute(
-            "CREATE TABLE IF NOT EXISTS assets (
+    // Asset tracking tables
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS assets (
             id INTEGER PRIMARY KEY,
             name TEXT NOT NULL,
             category TEXT NOT NULL DEFAULT 'other',
             currency TEXT,
             notes TEXT
         )",
-            [],
-        )
-        .map_err(|e| e.to_string())?;
+        [],
+    )
+    .map_err(|e| e.to_string())?;
 
-        conn.execute(
-            "CREATE TABLE IF NOT EXISTS asset_valuations (
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS asset_valuations (
             id INTEGER PRIMARY KEY,
             asset_id INTEGER NOT NULL,
             date TEXT NOT NULL,
             value REAL NOT NULL,
             FOREIGN KEY(asset_id) REFERENCES assets(id) ON DELETE CASCADE
         )",
-            [],
-        )
-        .map_err(|e| e.to_string())?;
+        [],
+    )
+    .map_err(|e| e.to_string())?;
 
-        // Liability tracking tables
-        conn.execute(
-            "CREATE TABLE IF NOT EXISTS liabilities (
+    // Liability tracking tables
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS liabilities (
             id INTEGER PRIMARY KEY,
             name TEXT NOT NULL,
             category TEXT NOT NULL DEFAULT 'other',
             currency TEXT,
             notes TEXT
         )",
-            [],
-        )
-        .map_err(|e| e.to_string())?;
+        [],
+    )
+    .map_err(|e| e.to_string())?;
 
-        conn.execute(
-            "CREATE TABLE IF NOT EXISTS liability_valuations (
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS liability_valuations (
             id INTEGER PRIMARY KEY,
             liability_id INTEGER NOT NULL,
             date TEXT NOT NULL,
             value REAL NOT NULL,
             FOREIGN KEY(liability_id) REFERENCES liabilities(id) ON DELETE CASCADE
         )",
-            [],
-        )
-        .map_err(|e| e.to_string())?;
+        [],
+    )
+    .map_err(|e| e.to_string())?;
 
-        for table in ["accounts", "assets", "liabilities"] {
-            ensure_archived_column(&conn, table)?;
-        }
+    for table in ["accounts", "assets", "liabilities"] {
+        add_column_if_missing(conn, table, "archived", "INTEGER NOT NULL DEFAULT 0")?;
+    }
 
-        conn.execute(
-            "CREATE TABLE IF NOT EXISTS goals (
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS goals (
             id INTEGER PRIMARY KEY,
             name TEXT NOT NULL,
             target_amount REAL NOT NULL,
@@ -691,12 +620,12 @@ pub fn init_db_at_path(db_path: &Path) -> Result<(), String> {
             created_at TEXT NOT NULL,
             archived INTEGER NOT NULL DEFAULT 0
         )",
-            [],
-        )
-        .map_err(|e| e.to_string())?;
+        [],
+    )
+    .map_err(|e| e.to_string())?;
 
-        conn.execute(
-            "CREATE TABLE IF NOT EXISTS goal_links (
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS goal_links (
             id INTEGER PRIMARY KEY,
             goal_id INTEGER NOT NULL,
             source_type TEXT NOT NULL,
@@ -708,16 +637,16 @@ pub fn init_db_at_path(db_path: &Path) -> Result<(), String> {
             FOREIGN KEY(goal_id) REFERENCES goals(id) ON DELETE CASCADE,
             FOREIGN KEY(account_id) REFERENCES accounts(id) ON DELETE CASCADE
         )",
-            [],
-        )
-        .map_err(|e| e.to_string())?;
+        [],
+    )
+    .map_err(|e| e.to_string())?;
 
-        // Existing databases created goal_links before asset and liability sources.
-        let _ = conn.execute("ALTER TABLE goal_links ADD COLUMN asset_id INTEGER", []);
-        let _ = conn.execute("ALTER TABLE goal_links ADD COLUMN liability_id INTEGER", []);
+    // Existing databases created goal_links before asset and liability sources.
+    add_column_if_missing(conn, "goal_links", "asset_id", "INTEGER")?;
+    add_column_if_missing(conn, "goal_links", "liability_id", "INTEGER")?;
 
-        // Performance indexes
-        conn.execute_batch(
+    // Performance indexes
+    conn.execute_batch(
             "CREATE INDEX IF NOT EXISTS idx_transactions_account_id ON transactions(account_id);
              CREATE INDEX IF NOT EXISTS idx_transactions_date ON transactions(date);
              CREATE INDEX IF NOT EXISTS idx_transactions_account_date ON transactions(account_id, date DESC, id DESC);
@@ -736,27 +665,14 @@ pub fn init_db_at_path(db_path: &Path) -> Result<(), String> {
         )
         .map_err(|e| e.to_string())?;
 
-        ensure_account_currency_totals(&mut conn)?;
-        repair_transfers(&mut conn)?;
-
-        Ok(())
-    })
+    ensure_account_currency_totals(conn)?;
+    repair_transfers(conn)
 }
 
-/// One-time repair of transfers written by earlier versions, recorded in
-/// `user_version`. Balances are unchanged.
-fn repair_transfers(conn: &mut Connection) -> Result<(), String> {
-    let version: i64 = conn
-        .query_row("PRAGMA user_version", [], |row| row.get(0))
-        .map_err(|e| e.to_string())?;
-    if version >= 1 {
-        return Ok(());
-    }
-
-    let tx = conn.transaction().map_err(|e| e.to_string())?;
-
+/// Repair of transfers written by earlier versions. Balances are unchanged.
+fn repair_transfers(conn: &Connection) -> Result<(), String> {
     // Links left behind by deleted accounts may point at a missing or reused id.
-    tx.execute(
+    conn.execute(
         "UPDATE transactions SET linked_tx_id = NULL
          WHERE linked_tx_id IS NOT NULL AND NOT EXISTS (
              SELECT 1 FROM transactions o
@@ -765,10 +681,10 @@ fn repair_transfers(conn: &mut Connection) -> Result<(), String> {
     )
     .map_err(|e| e.to_string())?;
 
-    link_unlinked_transfers(&tx)?;
+    link_unlinked_transfers(conn)?;
 
     // Counterparts used to be written without the currency of the mirrored amount.
-    let currencies_filled = tx
+    let currencies_filled = conn
         .execute(
             "UPDATE transactions SET currency =
                  (SELECT o.currency FROM transactions o WHERE o.id = transactions.linked_tx_id)
@@ -780,12 +696,9 @@ fn repair_transfers(conn: &mut Connection) -> Result<(), String> {
         )
         .map_err(|e| e.to_string())?;
     if currencies_filled > 0 {
-        rebuild_account_currency_totals(&tx)?;
+        fill_currency_totals(conn, "amount", "total")?;
     }
-
-    tx.execute_batch("PRAGMA user_version = 1")
-        .map_err(|e| e.to_string())?;
-    tx.commit().map_err(|e| e.to_string())
+    Ok(())
 }
 
 /// Links transfer rows that have no `linked_tx_id`, only where each row has
@@ -828,10 +741,7 @@ fn link_unlinked_transfers(conn: &Connection) -> Result<(), String> {
 }
 
 /// Creates `account_currency_totals` and, the first time only, fills it from the ledger.
-///
-/// A later init leaves the table alone. [`rebuild_account_currency_totals`] is the
-/// explicit rescan.
-fn ensure_account_currency_totals(conn: &mut Connection) -> Result<(), String> {
+fn ensure_account_currency_totals(conn: &Connection) -> Result<(), String> {
     let exists: i64 = conn
         .query_row(
             "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'account_currency_totals'",
@@ -843,8 +753,7 @@ fn ensure_account_currency_totals(conn: &mut Connection) -> Result<(), String> {
         return Ok(());
     }
 
-    let tx = conn.transaction().map_err(|e| e.to_string())?;
-    tx.execute(
+    conn.execute(
         "CREATE TABLE account_currency_totals (
             account_id INTEGER NOT NULL,
             currency TEXT NOT NULL,
@@ -854,9 +763,7 @@ fn ensure_account_currency_totals(conn: &mut Connection) -> Result<(), String> {
         [],
     )
     .map_err(|e| e.to_string())?;
-    rebuild_account_currency_totals(&tx)?;
-    tx.commit().map_err(|e| e.to_string())?;
-    Ok(())
+    fill_currency_totals(conn, "amount", "total")
 }
 
 /// Replaces per-account, per-currency totals with `SUM(amount)` over the ledger.
@@ -864,33 +771,44 @@ fn ensure_account_currency_totals(conn: &mut Connection) -> Result<(), String> {
 /// Blank `currency` is the bucket for a NULL transaction currency. Rows whose
 /// account has been removed are left out.
 pub(crate) fn rebuild_account_currency_totals(conn: &Connection) -> Result<(), String> {
+    fill_currency_totals(conn, "amount_e4", "total_e4")
+}
+
+/// The column names differ before and after the integer money migration.
+fn fill_currency_totals(conn: &Connection, amount: &str, total: &str) -> Result<(), String> {
     conn.execute("DELETE FROM account_currency_totals", [])
         .map_err(|e| e.to_string())?;
     conn.execute(
-        "INSERT INTO account_currency_totals (account_id, currency, total)
-         SELECT account_id, COALESCE(currency, ''), SUM(amount)
-         FROM transactions
-         WHERE account_id IN (SELECT id FROM accounts)
-         GROUP BY account_id, COALESCE(currency, '')",
+        &format!(
+            "INSERT INTO account_currency_totals (account_id, currency, {total})
+             SELECT account_id, COALESCE(currency, ''), SUM({amount})
+             FROM transactions
+             WHERE account_id IN (SELECT id FROM accounts)
+             GROUP BY account_id, COALESCE(currency, '')"
+        ),
         [],
     )
     .map_err(|e| e.to_string())?;
     Ok(())
 }
 
-/// Adds the `archived` flag to `table` if it is missing (`table` must be a trusted literal).
-fn ensure_archived_column(conn: &Connection, table: &str) -> Result<(), String> {
-    let mut stmt = conn
-        .prepare(&format!("PRAGMA table_info({table})"))
+/// Adds `column` to `table` if it is missing (arguments must be trusted literals).
+fn add_column_if_missing(
+    conn: &Connection,
+    table: &str,
+    column: &str,
+    declaration: &str,
+) -> Result<(), String> {
+    let exists: bool = conn
+        .query_row(
+            "SELECT EXISTS (SELECT 1 FROM pragma_table_info(?1) WHERE name = ?2)",
+            [table, column],
+            |row| row.get(0),
+        )
         .map_err(|e| e.to_string())?;
-    let has_column = stmt
-        .query_map([], |row| row.get::<_, String>(1))
-        .map_err(|e| e.to_string())?
-        .flatten()
-        .any(|c| c == "archived");
-    if !has_column {
+    if !exists {
         conn.execute(
-            &format!("ALTER TABLE {table} ADD COLUMN archived INTEGER NOT NULL DEFAULT 0"),
+            &format!("ALTER TABLE {table} ADD COLUMN {column} {declaration}"),
             [],
         )
         .map_err(|e| e.to_string())?;

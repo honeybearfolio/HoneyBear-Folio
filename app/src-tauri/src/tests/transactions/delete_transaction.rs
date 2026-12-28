@@ -106,45 +106,39 @@ fn test_delete_transaction_deletes_linked_counterpart() {
 
 #[test]
 fn test_delete_transaction_removes_both_sides_of_a_repaired_legacy_transfer() {
-    let (_dir, db_path) = setup_db();
-    let acc1 = crate::create_account_db(&db_path, "Acc1".to_string(), 100.0, None, None).unwrap();
-    let acc2 = crate::create_account_db(&db_path, "Acc2".to_string(), 0.0, None, None).unwrap();
-
-    // Insert two transactions manually with matching notes but no linked_tx_id
+    let (_dir, db_path) = super::common::setup_legacy_db();
     let conn = Connection::open(&db_path).unwrap();
     conn.execute(
+        "INSERT INTO accounts (name, balance) VALUES ('Acc1', 80.0)",
+        [],
+    )
+    .unwrap();
+    let acc1_id = conn.last_insert_rowid() as i32;
+    conn.execute(
+        "INSERT INTO accounts (name, balance) VALUES ('Acc2', 20.0)",
+        [],
+    )
+    .unwrap();
+    let acc2_id = conn.last_insert_rowid() as i32;
+
+    conn.execute(
         "INSERT INTO transactions (account_id, date, payee, notes, category, amount) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-        params![acc1.id, "2023-01-01", acc2.name, "XFER", "Transfer", -20.0],
+        params![acc1_id, "2023-01-01", "Acc2", "XFER", "Transfer", -20.0],
     ).unwrap();
     let tx1_id = conn.last_insert_rowid() as i32;
 
     conn.execute(
         "INSERT INTO transactions (account_id, date, payee, notes, category, amount) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-        params![acc2.id, "2023-01-01", acc1.name, "XFER", "Transfer", 20.0],
+        params![acc2_id, "2023-01-01", "Acc1", "XFER", "Transfer", 20.0],
     ).unwrap();
     let tx2_id = conn.last_insert_rowid() as i32;
 
-    // Adjust balances to reflect those transactions
-    conn.execute(
-        "UPDATE accounts SET balance = balance + ?1 WHERE id = ?2",
-        params![-20.0, acc1.id],
-    )
-    .unwrap();
-    conn.execute(
-        "UPDATE accounts SET balance = balance + ?1 WHERE id = ?2",
-        params![20.0, acc2.id],
-    )
-    .unwrap();
-
-    // A database from an earlier version is repaired when it is next opened.
-    conn.execute_batch("PRAGMA user_version = 0").unwrap();
     crate::init_db_at_path(&db_path).unwrap();
 
-    // Now delete tx1, the repaired link should remove both
     crate::delete_transaction_db(&db_path, tx1_id).unwrap();
 
-    let txs1 = crate::get_transactions_db(&db_path, acc1.id).unwrap();
-    let txs2 = crate::get_transactions_db(&db_path, acc2.id).unwrap();
+    let txs1 = crate::get_transactions_db(&db_path, acc1_id).unwrap();
+    let txs2 = crate::get_transactions_db(&db_path, acc2_id).unwrap();
 
     assert!(txs1.iter().all(|t| t.id != tx1_id));
     assert!(txs2.iter().all(|t| t.id != tx2_id));
@@ -152,12 +146,12 @@ fn test_delete_transaction_removes_both_sides_of_a_repaired_legacy_transfer() {
     let accounts_after = crate::get_accounts_db(&db_path).unwrap();
     let a1_after = accounts_after
         .iter()
-        .find(|a| a.id == acc1.id)
+        .find(|a| a.id == acc1_id)
         .unwrap()
         .balance;
     let a2_after = accounts_after
         .iter()
-        .find(|a| a.id == acc2.id)
+        .find(|a| a.id == acc2_id)
         .unwrap()
         .balance;
 

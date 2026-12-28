@@ -13,6 +13,7 @@ import {
 } from "../../utils/investments";
 import { fetchMarketValuesForAccounts } from "../../utils/market-values";
 import { computeNetWorth } from "../../utils/networth";
+import { isTrade, isTransfer } from "../../utils/transaction-kind";
 import { useNumberFormat } from "../../stores/number-format";
 import {
   ErrorState,
@@ -319,10 +320,7 @@ export default function FireCalculator() {
       let income = 0;
 
       lastYearTransactions.forEach((tx) => {
-        const isTrade = tx.ticker && tx.shares;
-        const isTransfer = tx.category === "Transfer";
-
-        if (!isTrade && !isTransfer) {
+        if (!isTrade(tx) && !isTransfer(tx)) {
           if (tx.amount < 0) {
             expenses += Math.abs(tx.amount);
           } else {

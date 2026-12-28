@@ -242,6 +242,7 @@ fn test_create_transaction_transfer_details() {
     )
     .unwrap();
     assert_eq!(tx.category.as_deref(), Some("Transfer"));
+    assert_eq!(tx.kind, crate::TransactionKind::Transfer);
 
     // counterpart exists in acc2
     let txs2 = crate::get_transactions_db(&db_path, acc2.id).unwrap();
@@ -373,6 +374,7 @@ fn test_create_transaction_with_ticker_shares_price_fee() {
     assert_eq!(tx.shares, Some(10.0));
     assert_eq!(tx.price_per_share, Some(150.0));
     assert_eq!(tx.fee, Some(5.0));
+    assert_eq!(tx.kind, crate::TransactionKind::Buy);
 
     // Persisted row should match
     let txs = crate::get_transactions_db(&db_path, acc.id).unwrap();

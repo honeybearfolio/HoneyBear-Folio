@@ -16,12 +16,14 @@
 mod core;
 pub use crate::core::{
     accounts, assets, calculations, dashboard, db_init, goals, io, liabilities, llm, llm_chat,
-    markets, models, pdf, preferences, rules, scheduled, session, transactions, utils,
+    markets, migrations, models, money, pdf, preferences, rules, scheduled, session, transactions,
+    utils,
 };
 
 pub use crate::models::{
     Account, AppSettings, DailyPrice, RecentDb, Rule, ScheduledOccurrence, ScheduledTransaction,
-    Transaction, YahooChartResponse, YahooQuote, YahooSearchQuote, YahooSearchResponse,
+    Transaction, TransactionKind, YahooChartResponse, YahooQuote, YahooSearchQuote,
+    YahooSearchResponse,
 };
 
 // Re-export utility helpers used by tests

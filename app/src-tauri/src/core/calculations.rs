@@ -571,7 +571,7 @@ pub fn compute_report_data_logic(input: &ReportComputeInput) -> Value {
             .entry(t.account_id)
             .or_default()
             .push(t);
-        if t.category.as_deref() == Some("Transfer") {
+        if t.is_transfer() {
             continue;
         }
         let converted = match account_pairs.get(&t.account_id).and_then(Option::as_ref) {
@@ -661,7 +661,7 @@ pub fn compute_report_data_logic(input: &ReportComputeInput) -> Value {
             {
                 continue;
             }
-            if transaction.category.as_deref() == Some("Transfer") || transaction.ticker.is_some() {
+            if transaction.is_transfer() || transaction.is_trade() {
                 continue;
             }
             let converted = match account_pairs

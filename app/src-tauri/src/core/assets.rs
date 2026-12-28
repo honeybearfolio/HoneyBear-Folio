@@ -1,4 +1,5 @@
 use crate::models::{Asset, AssetValuation, AssetWithLatestValue};
+use crate::money::{self, Money};
 use rusqlite::{params, Connection};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -76,7 +77,7 @@ pub fn get_assets_with_archived_db(
         let mut stmt = conn
             .prepare(
                 "SELECT a.id, a.name, a.category, a.currency, a.notes,
-                        v.value, v.date, a.archived
+                        v.value_e4, v.date, a.archived
                  FROM assets a
                  LEFT JOIN asset_valuations v ON v.asset_id = a.id
                     AND v.date = (SELECT MAX(v2.date) FROM asset_valuations v2 WHERE v2.asset_id = a.id)
@@ -94,7 +95,7 @@ pub fn get_assets_with_archived_db(
                     category: row.get(2)?,
                     currency: currency.clone(),
                     notes: row.get(4)?,
-                    latest_value: row.get(5)?,
+                    latest_value: money::get_optional(row, 5)?,
                     latest_date: row.get(6)?,
                     archived: row.get::<_, i32>(7)? != 0,
                     exchange_rate: {
@@ -199,8 +200,8 @@ pub fn create_valuation_db(
     crate::db_locked!(db_path, {
         let conn = Connection::open(db_path).map_err(|e| e.to_string())?;
         conn.execute(
-            "INSERT INTO asset_valuations (asset_id, date, value) VALUES (?1, ?2, ?3)",
-            params![asset_id, date, value],
+            "INSERT INTO asset_valuations (asset_id, date, value_e4) VALUES (?1, ?2, ?3)",
+            params![asset_id, date, Money(value)],
         )
         .map_err(|e| e.to_string())?;
         let id = conn.last_insert_rowid() as i32;
@@ -218,7 +219,7 @@ pub fn get_valuations_db(db_path: &PathBuf, asset_id: i32) -> Result<Vec<AssetVa
         let conn = Connection::open(db_path).map_err(|e| e.to_string())?;
         let mut stmt = conn
             .prepare(
-                "SELECT id, asset_id, date, value FROM asset_valuations WHERE asset_id = ?1 ORDER BY date DESC",
+                "SELECT id, asset_id, date, value_e4 FROM asset_valuations WHERE asset_id = ?1 ORDER BY date DESC",
             )
             .map_err(|e| e.to_string())?;
         let valuations = stmt
@@ -227,7 +228,7 @@ pub fn get_valuations_db(db_path: &PathBuf, asset_id: i32) -> Result<Vec<AssetVa
                     id: row.get(0)?,
                     asset_id: row.get(1)?,
                     date: row.get(2)?,
-                    value: row.get(3)?,
+                    value: money::get(row, 3)?,
                 })
             })
             .map_err(|e| e.to_string())?
@@ -247,8 +248,8 @@ pub fn update_valuation_db(
         let conn = Connection::open(db_path).map_err(|e| e.to_string())?;
         let rows = conn
             .execute(
-                "UPDATE asset_valuations SET date = ?1, value = ?2 WHERE id = ?3",
-                params![date, value, id],
+                "UPDATE asset_valuations SET date = ?1, value_e4 = ?2 WHERE id = ?3",
+                params![date, Money(value), id],
             )
             .map_err(|e| e.to_string())?;
         if rows == 0 {
