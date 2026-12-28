@@ -420,12 +420,12 @@ enum SqlParam {
 }
 
 impl ToSql for SqlParam {
-    fn to_sql(&self) -> rusqlite::Result<rusqlite::types::ToSqlOutput<'_>> {
+    fn to_sql(&self, assign: rusqlite::types::Assign<'_>) -> rusqlite::Result<()> {
         match self {
-            Self::Int(value) => value.to_sql(),
-            Self::Big(value) => value.to_sql(),
-            Self::Real(value) => value.to_sql(),
-            Self::Text(value) => value.to_sql(),
+            Self::Int(value) => value.to_sql(assign),
+            Self::Big(value) => value.to_sql(assign),
+            Self::Real(value) => value.to_sql(assign),
+            Self::Text(value) => value.to_sql(assign),
         }
     }
 }
