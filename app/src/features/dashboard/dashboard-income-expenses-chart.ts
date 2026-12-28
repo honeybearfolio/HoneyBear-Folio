@@ -6,6 +6,7 @@ import type { GetPriceFn } from "./dashboard-prices";
 import type { DashboardChartSeries } from "./dashboard-series";
 import { computeIncomeExpenseBuckets } from "./dashboard-time-range";
 import type { Transaction } from "./dashboard-types";
+import { isTrade, isTransfer } from "../../utils/transaction-kind";
 
 export interface IncomeVsExpensesChartData {
   labels: string[];
@@ -61,7 +62,7 @@ export function buildIncomeVsExpensesData({
   const expenseData: number[] = Array.from({ length: keys.length }, () => 0);
 
   filteredTransactions.forEach((tx) => {
-    if (tx.category === "Transfer" || tx.ticker) return;
+    if (isTransfer(tx) || isTrade(tx)) return;
     const key = isDayBucket ? tx.date : tx.date.slice(0, 7);
     const index = keys.indexOf(key);
     if (index !== -1) {

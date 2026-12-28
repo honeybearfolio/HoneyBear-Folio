@@ -1,4 +1,5 @@
 use crate::models::{Liability, LiabilityValuation, LiabilityWithLatestValue};
+use crate::money::{self, Money};
 use rusqlite::{params, Connection};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -74,7 +75,7 @@ pub fn get_liabilities_with_archived_db(
         let mut stmt = conn
             .prepare(
                 "SELECT l.id, l.name, l.category, l.currency, l.notes,
-                        v.value, v.date, l.archived
+                        v.value_e4, v.date, l.archived
                  FROM liabilities l
                  LEFT JOIN liability_valuations v ON v.liability_id = l.id
                     AND v.date = (SELECT MAX(v2.date) FROM liability_valuations v2 WHERE v2.liability_id = l.id)
@@ -92,7 +93,7 @@ pub fn get_liabilities_with_archived_db(
                     category: row.get(2)?,
                     currency: currency.clone(),
                     notes: row.get(4)?,
-                    latest_value: row.get(5)?,
+                    latest_value: money::get_optional(row, 5)?,
                     latest_date: row.get(6)?,
                     archived: row.get::<_, i32>(7)? != 0,
                     exchange_rate: {
@@ -198,8 +199,8 @@ pub fn create_liability_valuation_db(
     crate::db_locked!(db_path, {
         let conn = Connection::open(db_path).map_err(|e| e.to_string())?;
         conn.execute(
-            "INSERT INTO liability_valuations (liability_id, date, value) VALUES (?1, ?2, ?3)",
-            params![liability_id, date, value],
+            "INSERT INTO liability_valuations (liability_id, date, value_e4) VALUES (?1, ?2, ?3)",
+            params![liability_id, date, Money(value)],
         )
         .map_err(|e| e.to_string())?;
         let id = conn.last_insert_rowid() as i32;
@@ -220,7 +221,7 @@ pub fn get_liability_valuations_db(
         let conn = Connection::open(db_path).map_err(|e| e.to_string())?;
         let mut stmt = conn
             .prepare(
-                "SELECT id, liability_id, date, value FROM liability_valuations WHERE liability_id = ?1 ORDER BY date DESC",
+                "SELECT id, liability_id, date, value_e4 FROM liability_valuations WHERE liability_id = ?1 ORDER BY date DESC",
             )
             .map_err(|e| e.to_string())?;
         let valuations = stmt
@@ -229,7 +230,7 @@ pub fn get_liability_valuations_db(
                     id: row.get(0)?,
                     liability_id: row.get(1)?,
                     date: row.get(2)?,
-                    value: row.get(3)?,
+                    value: money::get(row, 3)?,
                 })
             })
             .map_err(|e| e.to_string())?
@@ -249,8 +250,8 @@ pub fn update_liability_valuation_db(
         let conn = Connection::open(db_path).map_err(|e| e.to_string())?;
         let rows = conn
             .execute(
-                "UPDATE liability_valuations SET date = ?1, value = ?2 WHERE id = ?3",
-                params![date, value, id],
+                "UPDATE liability_valuations SET date = ?1, value_e4 = ?2 WHERE id = ?3",
+                params![date, Money(value), id],
             )
             .map_err(|e| e.to_string())?;
         if rows == 0 {

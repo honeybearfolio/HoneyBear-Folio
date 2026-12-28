@@ -172,18 +172,22 @@ fn renaming_an_account_renames_transfer_payees() {
 
 #[test]
 fn opening_an_old_database_repairs_transfers_once() {
-    let (_dir, db_path) = setup_db();
-    let ids = accounts_named(&db_path, &["Checking", "Savings"]);
+    let (_dir, db_path) = super::common::setup_legacy_db();
     let conn = Connection::open(&db_path).unwrap();
+    conn.execute(
+        "INSERT INTO accounts (id, name, balance) VALUES (1, 'Checking', 0), (2, 'Savings', 0)",
+        [],
+    )
+    .unwrap();
     // 1-2: counterpart without currency. 3: dangling link.
     // 4-6: two possible partners for row 4, so it stays unlinked.
     for (id, account, payee, amount, currency, link) in [
-        (1, ids[0], "Savings", -5.0, Some("USD"), Some(2)),
-        (2, ids[1], "Checking", 5.0, None, Some(1)),
-        (3, ids[0], "Shop", -1.0, None, Some(99)),
-        (4, ids[0], "Savings", -7.0, None, None),
-        (5, ids[1], "Checking", 7.0, None, None),
-        (6, ids[1], "Checking", 7.0, None, None),
+        (1, 1, "Savings", -5.0, Some("USD"), Some(2)),
+        (2, 2, "Checking", 5.0, None, Some(1)),
+        (3, 1, "Shop", -1.0, None, Some(99)),
+        (4, 1, "Savings", -7.0, None, None),
+        (5, 2, "Checking", 7.0, None, None),
+        (6, 2, "Checking", 7.0, None, None),
     ] {
         conn.execute(
             "INSERT INTO transactions (id, account_id, date, payee, category, amount, currency, linked_tx_id) VALUES (?1, ?2, '2023-01-01', ?3, 'Transfer', ?4, ?5, ?6)",
@@ -191,7 +195,6 @@ fn opening_an_old_database_repairs_transfers_once() {
         )
         .unwrap();
     }
-    conn.execute_batch("PRAGMA user_version = 0").unwrap();
 
     crate::init_db_at_path(&db_path).unwrap();
 

@@ -1,4 +1,5 @@
-use crate::models::Transaction;
+use crate::models::{Transaction, TransactionKind};
+use crate::money::{self, Money};
 use rusqlite::{params, types::ToSql, Connection, OptionalExtension};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -37,10 +38,10 @@ pub(crate) fn adjust_account_currency_total(
 ) -> Result<(), String> {
     let key = currency.unwrap_or("");
     conn.execute(
-        "INSERT INTO account_currency_totals (account_id, currency, total)
+        "INSERT INTO account_currency_totals (account_id, currency, total_e4)
          VALUES (?1, ?2, ?3)
-         ON CONFLICT(account_id, currency) DO UPDATE SET total = total + excluded.total",
-        params![account_id, key, delta],
+         ON CONFLICT(account_id, currency) DO UPDATE SET total_e4 = total_e4 + excluded.total_e4",
+        params![account_id, key, Money(delta)],
     )
     .map_err(|e| e.to_string())?;
     Ok(())
@@ -48,8 +49,8 @@ pub(crate) fn adjust_account_currency_total(
 
 fn adjust_account_balance(conn: &Connection, account_id: i32, delta: f64) -> Result<(), String> {
     conn.execute(
-        "UPDATE accounts SET balance = balance + ?1 WHERE id = ?2",
-        params![delta, account_id],
+        "UPDATE accounts SET balance_e4 = balance_e4 + ?1 WHERE id = ?2",
+        params![Money(delta), account_id],
     )
     .map_err(|e| e.to_string())?;
     Ok(())
@@ -68,7 +69,7 @@ impl LedgerRow {
         Ok(Self {
             id: row.get(0)?,
             account_id: row.get(1)?,
-            amount: row.get(2)?,
+            amount: money::get(row, 2)?,
             currency: row.get(3)?,
         })
     }
@@ -76,32 +77,17 @@ impl LedgerRow {
 
 /// Updates account balances and per-currency totals for a row changing from `old` to `new`.
 fn move_ledger_amount(conn: &Connection, old: &LedgerRow, new: &LedgerRow) -> Result<(), String> {
-    let same_account = old.account_id == new.account_id;
-    if same_account {
-        let diff = new.amount - old.amount;
-        if diff.abs() > f64::EPSILON {
-            adjust_account_balance(conn, new.account_id, diff)?;
-        }
-    } else {
-        adjust_account_balance(conn, old.account_id, -old.amount)?;
-        adjust_account_balance(conn, new.account_id, new.amount)?;
-    }
-
-    let old_currency = old.currency.as_deref();
-    let new_currency = new.currency.as_deref();
-    if same_account && old_currency.unwrap_or("") == new_currency.unwrap_or("") {
-        adjust_account_currency_total(conn, new.account_id, new_currency, new.amount - old.amount)
-    } else {
-        adjust_account_currency_total(conn, old.account_id, old_currency, -old.amount)?;
-        adjust_account_currency_total(conn, new.account_id, new_currency, new.amount)
-    }
+    adjust_account_balance(conn, old.account_id, -old.amount)?;
+    adjust_account_balance(conn, new.account_id, new.amount)?;
+    adjust_account_currency_total(conn, old.account_id, old.currency.as_deref(), -old.amount)?;
+    adjust_account_currency_total(conn, new.account_id, new.currency.as_deref(), new.amount)
 }
 
 /// The other side of a transfer. Both rows must point at each other, so a stale
 /// link to a reused id is ignored.
 fn find_counterpart(conn: &Connection, id: i32) -> Result<Option<LedgerRow>, String> {
     conn.query_row(
-        "SELECT o.id, o.account_id, o.amount, o.currency
+        "SELECT o.id, o.account_id, o.amount_e4, o.currency
          FROM transactions t
          JOIN transactions o ON o.id = t.linked_tx_id AND o.linked_tx_id = t.id
          WHERE t.id = ?1",
@@ -151,8 +137,8 @@ fn insert_transfer_counterpart(
 ) -> Result<(), String> {
     let source_name = account_name(conn, source.account_id)?;
     conn.execute(
-        "INSERT INTO transactions (account_id, date, payee, notes, category, amount, currency, linked_tx_id) VALUES (?1, ?2, ?3, ?4, 'Transfer', ?5, ?6, ?7)",
-        params![target_account_id, date, source_name, notes, -source.amount, source.currency, source.id],
+        "INSERT INTO transactions (account_id, date, payee, notes, category, amount_e4, currency, linked_tx_id) VALUES (?1, ?2, ?3, ?4, 'Transfer', ?5, ?6, ?7)",
+        params![target_account_id, date, source_name, notes, Money(-source.amount), source.currency, source.id],
     )
     .map_err(|e| e.to_string())?;
 
@@ -182,8 +168,8 @@ fn sync_transfer_counterpart(
 ) -> Result<(), String> {
     let source_name = account_name(conn, source.account_id)?;
     conn.execute(
-        "UPDATE transactions SET account_id = ?1, date = ?2, payee = ?3, notes = ?4, category = 'Transfer', amount = ?5, currency = ?6 WHERE id = ?7",
-        params![target_account_id, date, source_name, notes, -source.amount, source.currency, counterpart.id],
+        "UPDATE transactions SET account_id = ?1, date = ?2, payee = ?3, notes = ?4, category = 'Transfer', amount_e4 = ?5, currency = ?6 WHERE id = ?7",
+        params![target_account_id, date, source_name, notes, Money(-source.amount), source.currency, counterpart.id],
     )
     .map_err(|e| e.to_string())?;
 
@@ -228,6 +214,7 @@ pub fn create_transaction_db(
             price_per_share: args.price_per_share,
             fee: args.fee,
             currency: args.currency.clone(),
+            kind: TransactionKind::default(),
         };
         crate::rules::apply_rules_to_transaction(&mut temp_tx, &rules);
 
@@ -246,17 +233,13 @@ pub fn create_transaction_db(
         };
 
         tx.execute(
-        "INSERT INTO transactions (account_id, date, payee, notes, category, amount, ticker, shares, price_per_share, fee, currency) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
-        params![args.account_id, args.date, final_payee, final_notes, final_category, args.amount, args.ticker, args.shares, args.price_per_share, args.fee, args.currency],
+        "INSERT INTO transactions (account_id, date, payee, notes, category, amount_e4, ticker, shares, price_per_share, fee_e4, currency) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+        params![args.account_id, args.date, final_payee, final_notes, final_category, Money(args.amount), args.ticker, args.shares, args.price_per_share, args.fee.map(Money), args.currency],
     ).map_err(|e| e.to_string())?;
 
         let id = tx.last_insert_rowid() as i32;
 
-        tx.execute(
-            "UPDATE accounts SET balance = balance + ?1 WHERE id = ?2",
-            params![args.amount, args.account_id],
-        )
-        .map_err(|e| e.to_string())?;
+        adjust_account_balance(&tx, args.account_id, args.amount)?;
 
         adjust_account_currency_total(&tx, args.account_id, args.currency.as_deref(), args.amount)?;
 
@@ -276,22 +259,10 @@ pub fn create_transaction_db(
             )?;
         }
 
+        let created = load_transaction(&tx, id)?;
         tx.commit().map_err(|e| e.to_string())?;
 
-        Ok(Transaction {
-            id,
-            account_id: args.account_id,
-            date: args.date,
-            payee: final_payee,
-            notes: final_notes,
-            category: final_category,
-            amount: args.amount,
-            ticker: args.ticker,
-            shares: args.shares,
-            price_per_share: args.price_per_share,
-            fee: args.fee,
-            currency: args.currency,
-        })
+        Ok(created)
     })
 }
 
@@ -351,9 +322,8 @@ pub fn query_chat_transactions_db(
     crate::db_locked!(db_path, {
         let conn = crate::db_init::open_db(db_path)?;
         let mut stmt = conn
-            .prepare(
-                "SELECT t.id, t.account_id, t.date, t.payee, t.notes, t.category, t.amount,
-                        t.ticker, t.shares, t.price_per_share, t.fee, t.currency
+            .prepare(&format!(
+                "SELECT {TRANSACTION_COLUMNS}
                  FROM transactions t
                  WHERE t.account_id NOT IN (SELECT id FROM accounts WHERE archived = 1)
                    AND (?1 IS NULL OR t.account_id = ?1)
@@ -362,7 +332,7 @@ pub fn query_chat_transactions_db(
                    AND (?4 IS NULL OR t.date >= ?4)
                    AND (?5 IS NULL OR t.date <= ?5)
                  ORDER BY t.date DESC, t.id DESC LIMIT ?6",
-            )
+            ))
             .map_err(|e| e.to_string())?;
         let rows = stmt
             .query_map(
@@ -385,7 +355,7 @@ pub fn get_portfolio_holdings_db(
         let mut stmt = conn.prepare(
             "WITH RECURSIVE trades AS (
                 SELECT ticker, date, shares, COALESCE(price_per_share, 0) AS price,
-                       COALESCE(fee, 0) AS fee,
+                       COALESCE(fee_e4, 0) / 10000.0 AS fee,
                        ROW_NUMBER() OVER (PARTITION BY ticker ORDER BY date ASC, id ASC) AS seq
                 FROM transactions
                 WHERE ticker IS NOT NULL AND ticker != '' AND shares IS NOT NULL AND shares != 0
@@ -570,10 +540,10 @@ impl SortColumn {
             Self::Payee => "rust_lower(t.payee)",
             Self::Category => "rust_lower(IFNULL(t.category, ''))",
             Self::Notes => "rust_lower(IFNULL(t.notes, ''))",
-            Self::Amount => "IFNULL(t.amount, 0)",
+            Self::Amount => "t.amount_e4",
             Self::Shares => "IFNULL(t.shares, 0)",
             Self::PricePerShare => "IFNULL(t.price_per_share, 0)",
-            Self::Fee => "IFNULL(t.fee, 0)",
+            Self::Fee => "IFNULL(t.fee_e4, 0)",
             Self::Ticker => "rust_lower(IFNULL(t.ticker, ''))",
             Self::AccountName => "rust_lower(IFNULL(a.name, ''))",
         }
@@ -594,6 +564,11 @@ impl SortColumn {
             self,
             Self::Amount | Self::Shares | Self::PricePerShare | Self::Fee
         )
+    }
+
+    /// Stored as integer money units rather than as a decimal.
+    fn money(self) -> bool {
+        matches!(self, Self::Amount | Self::Fee)
     }
 
     fn needs_account(self) -> bool {
@@ -649,9 +624,9 @@ fn build_transaction_list_sql(query: &TransactionListQuery) -> Result<Transactio
               OR INSTR(rust_lower(t.payee), rust_lower(?)) > 0 \
               OR INSTR(rust_lower(IFNULL(t.category, '')), rust_lower(?)) > 0 \
               OR INSTR(rust_lower(IFNULL(t.notes, '')), rust_lower(?)) > 0 \
-              OR INSTR(CASE WHEN t.amount = CAST(t.amount AS INTEGER) \
-                            THEN CAST(CAST(t.amount AS INTEGER) AS TEXT) \
-                            ELSE CAST(t.amount AS TEXT) END, ?) > 0)"
+              OR INSTR(CASE WHEN t.amount_e4 % 10000 = 0 \
+                            THEN CAST(t.amount_e4 / 10000 AS TEXT) \
+                            ELSE CAST(t.amount_e4 / 10000.0 AS TEXT) END, ?) > 0)"
                 .to_string(),
         );
         for _ in 0..5 {
@@ -686,8 +661,13 @@ fn build_transaction_list_sql(query: &TransactionListQuery) -> Result<Transactio
                 let value = raw
                     .parse::<f64>()
                     .map_err(|_| format!("invalid numeric transaction cursor: {raw}"))?;
-                params.push(SqlParam::Real(value));
-                params.push(SqlParam::Real(value));
+                for _ in 0..2 {
+                    params.push(if column.money() {
+                        SqlParam::Big(Money(value).units().map_err(|e| e.to_string())?)
+                    } else {
+                        SqlParam::Real(value)
+                    });
+                }
             }
             _ => {
                 let raw = query
@@ -726,14 +706,18 @@ fn build_transaction_list_sql(query: &TransactionListQuery) -> Result<Transactio
     };
     let expr = column.order_expr();
     let sql = format!(
-        "SELECT t.id, t.account_id, t.date, t.payee, t.notes, t.category, t.amount, \
-         t.ticker, t.shares, t.price_per_share, t.fee, t.currency \
+        "SELECT {TRANSACTION_COLUMNS} \
          FROM transactions t{join}{where_sql} ORDER BY {expr} {dir}, t.id {dir}{limit_sql}"
     );
     Ok(TransactionListSql { sql, params })
 }
 
-fn read_transaction(row: &rusqlite::Row<'_>) -> rusqlite::Result<Transaction> {
+/// Columns read by [`read_transaction`], from `transactions t`.
+pub(crate) const TRANSACTION_COLUMNS: &str =
+    "t.id, t.account_id, t.date, t.payee, t.notes, t.category, \
+     t.amount_e4, t.ticker, t.shares, t.price_per_share, t.fee_e4, t.currency, t.kind";
+
+pub(crate) fn read_transaction(row: &rusqlite::Row<'_>) -> rusqlite::Result<Transaction> {
     Ok(Transaction {
         id: row.get(0)?,
         account_id: row.get(1)?,
@@ -741,13 +725,23 @@ fn read_transaction(row: &rusqlite::Row<'_>) -> rusqlite::Result<Transaction> {
         payee: row.get(3)?,
         notes: row.get(4)?,
         category: row.get(5)?,
-        amount: row.get(6)?,
+        amount: money::get(row, 6)?,
         ticker: row.get(7)?,
         shares: row.get(8)?,
         price_per_share: row.get(9)?,
-        fee: row.get(10)?,
+        fee: money::get_optional(row, 10)?,
         currency: row.get(11)?,
+        kind: row.get(12)?,
     })
+}
+
+fn load_transaction(conn: &Connection, id: i32) -> Result<Transaction, String> {
+    conn.query_row(
+        &format!("SELECT {TRANSACTION_COLUMNS} FROM transactions t WHERE t.id = ?1"),
+        params![id],
+        read_transaction,
+    )
+    .map_err(|e| e.to_string())
 }
 
 /// Net shares per account and ticker.
@@ -907,6 +901,7 @@ pub fn create_investment_transaction_db(
             price_per_share: Some(price_per_share),
             fee: Some(fee),
             currency: currency.clone(),
+            kind: TransactionKind::default(),
         };
         crate::rules::apply_rules_to_transaction(&mut temp_tx, &rules);
 
@@ -926,48 +921,32 @@ pub fn create_investment_transaction_db(
         let investment_shares = if is_buy { shares } else { -shares };
 
         tx.execute(
-        "INSERT INTO transactions (account_id, date, payee, notes, category, amount, ticker, shares, price_per_share, fee, currency) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+        "INSERT INTO transactions (account_id, date, payee, notes, category, amount_e4, ticker, shares, price_per_share, fee_e4, currency) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
         params![
             account_id,
             date,
             final_payee,
             final_notes,
             final_category,
-            amount,
+            Money(amount),
             ticker,
             investment_shares,
             price_per_share,
-            fee,
+            Money(fee),
             currency
         ],
     ).map_err(|e| e.to_string())?;
 
         let id = tx.last_insert_rowid() as i32;
 
-        tx.execute(
-            "UPDATE accounts SET balance = balance + ?1 WHERE id = ?2",
-            params![amount, account_id],
-        )
-        .map_err(|e| e.to_string())?;
+        adjust_account_balance(&tx, account_id, amount)?;
 
         adjust_account_currency_total(&tx, account_id, currency.as_deref(), amount)?;
 
+        let created = load_transaction(&tx, id)?;
         tx.commit().map_err(|e| e.to_string())?;
 
-        Ok(Transaction {
-            id,
-            account_id,
-            date,
-            payee: final_payee,
-            notes: final_notes,
-            category: final_category,
-            amount,
-            ticker: Some(ticker),
-            shares: Some(investment_shares),
-            price_per_share: Some(price_per_share),
-            fee: Some(fee),
-            currency,
-        })
+        Ok(created)
     })
 }
 
@@ -1016,7 +995,7 @@ pub fn update_transaction_db(
         // Read the row before it changes.
         let (old, old_payee, ticker): (LedgerRow, String, Option<String>) = tx
             .query_row(
-                "SELECT id, account_id, amount, currency, payee, ticker FROM transactions WHERE id = ?1",
+                "SELECT id, account_id, amount_e4, currency, payee, ticker FROM transactions WHERE id = ?1",
                 params![id],
                 |row| Ok((LedgerRow::read(row)?, row.get(4)?, row.get(5)?)),
             )
@@ -1041,8 +1020,8 @@ pub fn update_transaction_db(
 
         // Update transaction including account_id to support moving between accounts
         tx.execute(
-        "UPDATE transactions SET account_id = ?1, date = ?2, payee = ?3, notes = ?4, category = ?5, amount = ?6, currency = ?7 WHERE id = ?8",
-        params![account_id, date, payee, notes, category, amount, currency, id],
+        "UPDATE transactions SET account_id = ?1, date = ?2, payee = ?3, notes = ?4, category = ?5, amount_e4 = ?6, currency = ?7 WHERE id = ?8",
+        params![account_id, date, payee, notes, category, Money(amount), currency, id],
     ).map_err(|e| e.to_string())?;
 
         let source = LedgerRow {
@@ -1080,22 +1059,10 @@ pub fn update_transaction_db(
             }
         }
 
+        let updated = load_transaction(&tx, id)?;
         tx.commit().map_err(|e| e.to_string())?;
 
-        Ok(Transaction {
-            id,
-            account_id,
-            date,
-            payee,
-            notes,
-            category,
-            amount,
-            ticker: None,
-            shares: None,
-            price_per_share: None,
-            fee: None,
-            currency,
-        })
+        Ok(updated)
     })
 }
 
@@ -1145,7 +1112,7 @@ pub fn update_investment_transaction_db(
             bool,
         ) = tx
             .query_row(
-                "SELECT id, account_id, amount, currency, payee, category, shares IS NOT NULL FROM transactions WHERE id = ?1",
+                "SELECT id, account_id, amount_e4, currency, payee, category, shares IS NOT NULL FROM transactions WHERE id = ?1",
                 params![id],
                 |row| {
                     Ok((
@@ -1206,11 +1173,11 @@ pub fn update_investment_transaction_db(
             payee = ?3,
             notes = ?4,
             category = ?5,
-            amount = ?6,
+            amount_e4 = ?6,
             ticker = ?7,
             shares = ?8,
             price_per_share = ?9,
-            fee = ?10,
+            fee_e4 = ?10,
             currency = ?11
          WHERE id = ?12",
             params![
@@ -1219,11 +1186,11 @@ pub fn update_investment_transaction_db(
                 payee,
                 final_notes,
                 category,
-                amount,
+                Money(amount),
                 ticker,
                 investment_shares,
                 price_per_share,
-                fee,
+                Money(fee),
                 currency,
                 id
             ],
@@ -1238,22 +1205,10 @@ pub fn update_investment_transaction_db(
         };
         move_ledger_amount(&tx, &old, &updated)?;
 
+        let updated = load_transaction(&tx, id)?;
         tx.commit().map_err(|e| e.to_string())?;
 
-        Ok(Transaction {
-            id,
-            account_id,
-            date,
-            payee,
-            notes: Some(final_notes),
-            category,
-            amount,
-            ticker: Some(ticker),
-            shares: Some(investment_shares),
-            price_per_share: Some(price_per_share),
-            fee: Some(fee),
-            currency,
-        })
+        Ok(updated)
     })
 }
 
@@ -1266,7 +1221,7 @@ pub fn delete_transaction_db(db_path: &Path, id: i32) -> Result<(), String> {
 
         let row = tx
             .query_row(
-                "SELECT id, account_id, amount, currency FROM transactions WHERE id = ?1",
+                "SELECT id, account_id, amount_e4, currency FROM transactions WHERE id = ?1",
                 params![id],
                 LedgerRow::read,
             )

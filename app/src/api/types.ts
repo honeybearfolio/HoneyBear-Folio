@@ -21,6 +21,8 @@ export interface Account {
 // Transactions
 // ---------------------------------------------------------------------------
 
+export type TransactionKind = "regular" | "transfer" | "buy" | "sell";
+
 export interface Transaction {
   id: string | number;
   date: string;
@@ -36,6 +38,7 @@ export interface Transaction {
   fee?: number;
   currency?: string;
   tags?: string;
+  kind?: TransactionKind;
 }
 
 /** Earliest and latest dates on active accounts. Null when the ledger is empty. */

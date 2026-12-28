@@ -9,7 +9,7 @@ fn test_rule_application_during_transaction_creation() {
     // 1. Setup an account
     let conn = rusqlite::Connection::open(&db_path).unwrap();
     conn.execute(
-        "INSERT INTO accounts (name, balance, currency) VALUES ('Test Account', 1000.0, 'USD')",
+        "INSERT INTO accounts (name, balance_e4, currency) VALUES ('Test Account', 10000000, 'USD')",
         [],
     )
     .unwrap();
@@ -82,7 +82,7 @@ fn test_rule_precedence_in_db() {
     // 1. Setup account
     let conn = rusqlite::Connection::open(&db_path).unwrap();
     conn.execute(
-        "INSERT INTO accounts (name, balance, currency) VALUES ('Test Account', 1000.0, 'USD')",
+        "INSERT INTO accounts (name, balance_e4, currency) VALUES ('Test Account', 10000000, 'USD')",
         [],
     )
     .unwrap();

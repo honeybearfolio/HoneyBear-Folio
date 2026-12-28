@@ -47,8 +47,11 @@ fn test_with_db_lock_reentrant_on_same_path() {
     with_db_lock(&db_path, || {
         with_db_lock(&db_path, || {
             let conn = Connection::open(&db_path).map_err(|e| e.to_string())?;
-            conn.execute("INSERT INTO accounts (name, balance) VALUES ('A', 1.0)", [])
-                .map_err(|e| e.to_string())?;
+            conn.execute(
+                "INSERT INTO accounts (name, balance_e4) VALUES ('A', 10000)",
+                [],
+            )
+            .map_err(|e| e.to_string())?;
             Ok(())
         })
     })
@@ -188,26 +191,37 @@ fn test_init_rebuilds_currency_totals_once_from_the_ledger() {
         conn.execute("DROP TABLE account_currency_totals", [])
             .unwrap();
         conn.execute(
-            "INSERT INTO accounts (name, balance, currency) VALUES ('Cash', 35.0, 'USD')",
+            "CREATE TABLE account_currency_totals (
+                account_id INTEGER NOT NULL,
+                currency TEXT NOT NULL,
+                total_e4 INTEGER NOT NULL,
+                PRIMARY KEY (account_id, currency)
+            )",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO accounts (name, balance_e4, currency) VALUES ('Cash', 350000, 'USD')",
             [],
         )
         .unwrap();
         let account_id = conn.last_insert_rowid();
         conn.execute(
-            "INSERT INTO transactions (account_id, date, payee, amount, currency) VALUES (?1, '2024-01-01', 'Pay', 100.0, 'USD')",
+            "INSERT INTO transactions (account_id, date, payee, amount_e4, currency) VALUES (?1, '2024-01-01', 'Pay', 1000000, 'USD')",
             [account_id],
         )
         .unwrap();
         conn.execute(
-            "INSERT INTO transactions (account_id, date, payee, amount, currency) VALUES (?1, '2024-01-02', 'Shop', -70.0, 'EUR')",
+            "INSERT INTO transactions (account_id, date, payee, amount_e4, currency) VALUES (?1, '2024-01-02', 'Shop', -700000, 'EUR')",
             [account_id],
         )
         .unwrap();
         conn.execute(
-            "INSERT INTO transactions (account_id, date, payee, amount) VALUES (?1, '2024-01-03', 'Cash', 5.0)",
+            "INSERT INTO transactions (account_id, date, payee, amount_e4) VALUES (?1, '2024-01-03', 'Cash', 50000)",
             [account_id],
         )
         .unwrap();
+        crate::db_init::rebuild_account_currency_totals(&conn).unwrap();
     }
 
     init_db_at_path(&db_path).unwrap();
@@ -220,7 +234,7 @@ fn test_init_rebuilds_currency_totals_once_from_the_ledger() {
     {
         let conn = Connection::open(&db_path).unwrap();
         conn.execute(
-            "UPDATE account_currency_totals SET total = 1.0 WHERE currency = 'USD'",
+            "UPDATE account_currency_totals SET total_e4 = 10000 WHERE currency = 'USD'",
             [],
         )
         .unwrap();
@@ -235,6 +249,53 @@ fn test_init_rebuilds_currency_totals_once_from_the_ledger() {
     assert_eq!(currency_amount(&rebuilt, "USD"), 100.0);
     assert_eq!(currency_amount(&rebuilt, "EUR"), -70.0);
     assert_eq!(currency_amount(&rebuilt, "GBP"), 5.0);
+}
+
+#[test]
+fn test_migration_stores_money_as_integers_and_sets_kind() {
+    let (_dir, db_path) = super::common::setup_legacy_db();
+    {
+        let conn = Connection::open(&db_path).unwrap();
+        conn.execute(
+            "INSERT INTO accounts (name, balance) VALUES ('Cash', -112.3456)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO transactions (account_id, date, payee, category, amount) VALUES (1, '2024-01-01', 'Shop', 'Food', -12.3456)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO transactions (account_id, date, payee, category, amount, ticker, shares) VALUES (1, '2024-01-02', 'Broker', 'Investment', -100.0, 'AAPL', 2.0)",
+            [],
+        )
+        .unwrap();
+    }
+
+    init_db_at_path(&db_path).unwrap();
+
+    let conn = Connection::open(&db_path).unwrap();
+    let amount_e4: i64 = conn
+        .query_row(
+            "SELECT amount_e4 FROM transactions WHERE payee = 'Shop'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(amount_e4, -123456);
+
+    let kind: String = conn
+        .query_row(
+            "SELECT kind FROM transactions WHERE payee = 'Broker'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(kind, "buy");
+
+    let accounts = crate::get_accounts_db(&db_path).unwrap();
+    assert_eq!(accounts[0].balance, -112.3456);
 }
 
 #[test]

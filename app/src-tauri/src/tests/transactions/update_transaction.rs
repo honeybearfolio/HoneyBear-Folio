@@ -62,46 +62,41 @@ fn test_update_transaction_missing_id_should_error() {
 
 #[test]
 fn test_update_transaction_syncs_a_repaired_legacy_transfer() {
-    let (_dir, db_path) = setup_db();
-    let acc1 = crate::create_account_db(&db_path, "Acc1".to_string(), 100.0, None, None).unwrap();
-    let acc2 = crate::create_account_db(&db_path, "Acc2".to_string(), 0.0, None, None).unwrap();
-
-    // Insert two transactions manually without linked_tx_id but with matching notes
+    let (_dir, db_path) = super::common::setup_legacy_db();
     let conn = Connection::open(&db_path).unwrap();
     conn.execute(
+        "INSERT INTO accounts (name, balance) VALUES ('Acc1', 50.0)",
+        [],
+    )
+    .unwrap();
+    let acc1_id = conn.last_insert_rowid() as i32;
+    conn.execute(
+        "INSERT INTO accounts (name, balance) VALUES ('Acc2', 50.0)",
+        [],
+    )
+    .unwrap();
+    let acc2_id = conn.last_insert_rowid() as i32;
+
+    // Insert two transactions manually without linked_tx_id but with matching notes
+    conn.execute(
         "INSERT INTO transactions (account_id, date, payee, notes, category, amount) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-        params![acc1.id, "2023-01-01", acc2.name, "XFER", "Transfer", -50.0],
+        params![acc1_id, "2023-01-01", "Acc2", "XFER", "Transfer", -50.0],
     ).unwrap();
     let tx1_id = conn.last_insert_rowid() as i32;
 
     conn.execute(
         "INSERT INTO transactions (account_id, date, payee, notes, category, amount) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-        params![acc2.id, "2023-01-01", acc1.name, "XFER", "Transfer", 50.0],
+        params![acc2_id, "2023-01-01", "Acc1", "XFER", "Transfer", 50.0],
     ).unwrap();
-    let _tx2_id = conn.last_insert_rowid() as i32;
 
-    // Adjust account balances to reflect those transactions
-    conn.execute(
-        "UPDATE accounts SET balance = balance + ?1 WHERE id = ?2",
-        params![-50.0, acc1.id],
-    )
-    .unwrap();
-    conn.execute(
-        "UPDATE accounts SET balance = balance + ?1 WHERE id = ?2",
-        params![50.0, acc2.id],
-    )
-    .unwrap();
-
-    // A database from an earlier version is repaired when it is next opened.
-    conn.execute_batch("PRAGMA user_version = 0").unwrap();
     crate::init_db_at_path(&db_path).unwrap();
 
     // Now update tx1 amount to -60.0, the repaired link should carry it over
     let args = crate::UpdateTransactionArgs {
         id: tx1_id,
-        account_id: acc1.id,
+        account_id: acc1_id,
         date: "2023-01-02".to_string(),
-        payee: acc2.name.clone(),
+        payee: "Acc2".to_string(),
         notes: Some("XFER".to_string()),
         category: Some("Transfer".to_string()),
         amount: -60.0,
@@ -112,17 +107,17 @@ fn test_update_transaction_syncs_a_repaired_legacy_transfer() {
 
     // Verify balances updated: acc1: 100 - 60 = 40, acc2: 0 + 60 = 60
     let accounts = crate::get_accounts_db(&db_path).unwrap();
-    let a1 = accounts.iter().find(|a| a.id == acc1.id).unwrap();
-    let a2 = accounts.iter().find(|a| a.id == acc2.id).unwrap();
+    let a1 = accounts.iter().find(|a| a.id == acc1_id).unwrap();
+    let a2 = accounts.iter().find(|a| a.id == acc2_id).unwrap();
 
     assert_eq!(a1.balance, 40.0);
     assert_eq!(a2.balance, 60.0);
 
     // Verify counterpart transaction amount updated to 60.0 and payee set to source account name
-    let txs2 = crate::get_transactions_db(&db_path, acc2.id).unwrap();
+    let txs2 = crate::get_transactions_db(&db_path, acc2_id).unwrap();
     assert_eq!(txs2.len(), 1);
     assert_eq!(txs2[0].amount, 60.0);
-    assert_eq!(txs2[0].payee, acc1.name);
+    assert_eq!(txs2[0].payee, "Acc1");
 }
 
 #[test]

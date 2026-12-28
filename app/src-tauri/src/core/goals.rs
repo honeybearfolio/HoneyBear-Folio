@@ -1,4 +1,5 @@
 use crate::models::{Goal, GoalLink};
+use crate::money::{self, Money};
 use chrono::NaiveDate;
 use rusqlite::{params, Connection};
 use std::collections::{HashMap, HashSet};
@@ -264,7 +265,7 @@ pub fn get_goals_db(db_path: &PathBuf, target_currency: Option<&str>) -> Result<
 
         let mut goal_stmt = conn
             .prepare(
-                "SELECT id, name, target_amount, currency, target_date, monthly_contribution,
+                "SELECT id, name, target_amount_e4, currency, target_date, monthly_contribution_e4,
                         notes, color, created_at, archived
                  FROM goals
                  ORDER BY archived ASC, name COLLATE NOCASE ASC",
@@ -277,10 +278,10 @@ pub fn get_goals_db(db_path: &PathBuf, target_currency: Option<&str>) -> Result<
                 Ok(Goal {
                     id: row.get(0)?,
                     name: row.get(1)?,
-                    target_amount: row.get(2)?,
+                    target_amount: money::get(row, 2)?,
                     currency: currency.clone(),
                     target_date: row.get(4)?,
-                    monthly_contribution: row.get(5)?,
+                    monthly_contribution: money::get_optional(row, 5)?,
                     notes: row.get(6)?,
                     color: row.get(7)?,
                     created_at: row.get(8)?,
@@ -335,15 +336,15 @@ pub fn create_goal_db(db_path: &PathBuf, input: &GoalWrite) -> Result<i32, Strin
         let tx = conn.transaction().map_err(|e| e.to_string())?;
         tx.execute(
             "INSERT INTO goals (
-                name, target_amount, currency, target_date, monthly_contribution,
+                name, target_amount_e4, currency, target_date, monthly_contribution_e4,
                 notes, color, created_at, archived
              ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, date('now'), 0)",
             params![
                 clean.name,
-                clean.target_amount,
+                Money(clean.target_amount),
                 clean.currency,
                 clean.target_date,
-                clean.monthly_contribution,
+                clean.monthly_contribution.map(Money),
                 clean.notes,
                 clean.color
             ],
@@ -365,15 +366,15 @@ pub fn update_goal_db(db_path: &PathBuf, input: &UpdateGoalArgs) -> Result<(), S
         let rows = tx
             .execute(
                 "UPDATE goals
-                 SET name = ?1, target_amount = ?2, currency = ?3, target_date = ?4,
-                     monthly_contribution = ?5, notes = ?6, color = ?7, archived = ?8
+                 SET name = ?1, target_amount_e4 = ?2, currency = ?3, target_date = ?4,
+                     monthly_contribution_e4 = ?5, notes = ?6, color = ?7, archived = ?8
                  WHERE id = ?9",
                 params![
                     clean.name,
-                    clean.target_amount,
+                    Money(clean.target_amount),
                     clean.currency,
                     clean.target_date,
-                    clean.monthly_contribution,
+                    clean.monthly_contribution.map(Money),
                     clean.notes,
                     clean.color,
                     archived,

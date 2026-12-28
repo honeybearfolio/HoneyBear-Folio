@@ -228,7 +228,7 @@ fn test_summary_reads_currency_totals_updated_with_the_ledger() {
     // A ledger row written outside the app is invisible until reconcile.
     let conn = rusqlite::Connection::open(&db_path).unwrap();
     conn.execute(
-        "INSERT INTO transactions (account_id, date, payee, amount, currency) VALUES (?1, '2024-03-03', 'Gift', 7.0, 'CAD')",
+        "INSERT INTO transactions (account_id, date, payee, amount_e4, currency) VALUES (?1, '2024-03-03', 'Gift', 70000, 'CAD')",
         rusqlite::params![account.id],
     )
     .unwrap();

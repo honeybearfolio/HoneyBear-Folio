@@ -71,6 +71,7 @@ fn tx(account_id: i32, date: &str, amount: f64, category: Option<&str>) -> Trans
         price_per_share: None,
         fee: None,
         currency: None,
+        kind: crate::TransactionKind::default(),
     }
 }
 

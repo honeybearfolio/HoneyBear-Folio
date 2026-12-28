@@ -33,6 +33,7 @@ fn tx(amount: f64, date: &str) -> Transaction {
         price_per_share: None,
         fee: None,
         currency: Some("USD".into()),
+        kind: crate::TransactionKind::default(),
     }
 }
 
@@ -98,6 +99,7 @@ fn holdings_cost_basis_tracks_buys_and_sells() {
             price_per_share: Some(150.0),
             fee: Some(5.0),
             currency: Some("USD".into()),
+            kind: crate::TransactionKind::default(),
         },
         Transaction {
             id: 2,
@@ -112,6 +114,7 @@ fn holdings_cost_basis_tracks_buys_and_sells() {
             price_per_share: Some(150.0),
             fee: Some(0.0),
             currency: Some("USD".into()),
+            kind: crate::TransactionKind::default(),
         },
     ];
 
@@ -245,6 +248,7 @@ fn net_worth_market_values_groups_by_account_and_symbol() {
             price_per_share: Some(200.0),
             fee: Some(0.0),
             currency: Some("USD".into()),
+            kind: crate::TransactionKind::default(),
         },
         Transaction {
             id: 2,
@@ -259,6 +263,7 @@ fn net_worth_market_values_groups_by_account_and_symbol() {
             price_per_share: Some(220.0),
             fee: Some(0.0),
             currency: Some("USD".into()),
+            kind: crate::TransactionKind::default(),
         },
         Transaction {
             id: 3,
@@ -273,6 +278,7 @@ fn net_worth_market_values_groups_by_account_and_symbol() {
             price_per_share: Some(200.0),
             fee: Some(0.0),
             currency: Some("USD".into()),
+            kind: crate::TransactionKind::default(),
         },
     ];
     let quotes = vec![
@@ -538,6 +544,7 @@ fn report_data_builds_portfolio_when_quotes_present() {
         price_per_share: Some(200.0),
         fee: Some(0.0),
         currency: Some("USD".into()),
+        kind: crate::TransactionKind::default(),
     };
 
     let input = ReportComputeInput {

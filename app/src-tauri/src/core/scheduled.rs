@@ -1,4 +1,5 @@
 use crate::models::{ScheduledOccurrence, ScheduledTransaction};
+use crate::money::{self, Money};
 use chrono::{Datelike, Duration, NaiveDate, Weekday};
 use rusqlite::{params, Connection};
 use std::path::PathBuf;
@@ -299,7 +300,7 @@ fn row_to_scheduled(row: &rusqlite::Row<'_>) -> rusqlite::Result<ScheduledTransa
         id: row.get(0)?,
         account_id: row.get(1)?,
         payee: row.get(2)?,
-        amount: row.get(3)?,
+        amount: money::get(row, 3)?,
         category: row.get(4)?,
         notes: row.get(5)?,
         currency: row.get(6)?,
@@ -321,16 +322,16 @@ fn row_to_scheduled(row: &rusqlite::Row<'_>) -> rusqlite::Result<ScheduledTransa
         ticker: row.get(20)?,
         shares: row.get(21)?,
         price_per_share: row.get(22)?,
-        fee: row.get(23)?,
+        fee: money::get_optional(row, 23)?,
         is_buy: is_buy_int.map(|v| v != 0),
     })
 }
 
-const SELECT_COLUMNS: &str = "id, account_id, payee, amount, category, notes, currency, \
+const SELECT_COLUMNS: &str = "id, account_id, payee, amount_e4, category, notes, currency, \
      days_of_week, interval_value, interval_unit, ordinal, weekday, \
      start_date, end_date, max_occurrences, enabled, recurrence_type, \
      occurrences_count, last_applied_date, transaction_type, ticker, \
-     shares, price_per_share, fee, is_buy";
+     shares, price_per_share, fee_e4, is_buy";
 
 /// Retrieves all scheduled transactions ordered by ID.
 pub fn get_scheduled_transactions_db(
@@ -402,15 +403,15 @@ pub fn create_scheduled_transaction_db(
 
         conn.execute(
         "INSERT INTO scheduled_transactions \
-         (account_id, payee, amount, category, notes, currency, \
+         (account_id, payee, amount_e4, category, notes, currency, \
           recurrence_type, interval_value, interval_unit, days_of_week, \
           ordinal, weekday, start_date, end_date, max_occurrences, \
-          transaction_type, ticker, shares, price_per_share, fee, is_buy) \
+          transaction_type, ticker, shares, price_per_share, fee_e4, is_buy) \
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21)",
         params![
             args.account_id,
             args.payee,
-            args.amount,
+            Money(args.amount),
             args.category,
             args.notes,
             args.currency,
@@ -427,7 +428,7 @@ pub fn create_scheduled_transaction_db(
             args.ticker,
             args.shares,
             args.price_per_share,
-            args.fee,
+            args.fee.map(Money),
             is_buy_int,
         ],
     )
@@ -489,18 +490,18 @@ pub fn update_scheduled_transaction_db(
 
         conn.execute(
             "UPDATE scheduled_transactions SET \
-         account_id = ?1, payee = ?2, amount = ?3, category = ?4, \
+         account_id = ?1, payee = ?2, amount_e4 = ?3, category = ?4, \
          notes = ?5, currency = ?6, recurrence_type = ?7, \
          interval_value = ?8, interval_unit = ?9, days_of_week = ?10, \
          ordinal = ?11, weekday = ?12, start_date = ?13, \
          end_date = ?14, max_occurrences = ?15, enabled = ?16, \
          transaction_type = ?17, ticker = ?18, shares = ?19, \
-         price_per_share = ?20, fee = ?21, is_buy = ?22 \
+         price_per_share = ?20, fee_e4 = ?21, is_buy = ?22 \
          WHERE id = ?23",
             params![
                 args.account_id,
                 args.payee,
-                args.amount,
+                Money(args.amount),
                 args.category,
                 args.notes,
                 args.currency,
@@ -518,7 +519,7 @@ pub fn update_scheduled_transaction_db(
                 args.ticker,
                 args.shares,
                 args.price_per_share,
-                args.fee,
+                args.fee.map(Money),
                 is_buy_int,
                 args.id,
             ],

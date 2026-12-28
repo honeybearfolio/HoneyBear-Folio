@@ -1,4 +1,5 @@
 use crate::models::{Account, AccountsSummary};
+use crate::money::{self, Money};
 use rusqlite::{params, Connection, OptionalExtension};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -46,19 +47,19 @@ pub fn create_account_db(
 
         let tx = conn.transaction().map_err(|e| e.to_string())?;
 
-        // For unified accounts, we use the provided balance
-        let balance_to_set = balance;
+        // For unified accounts, we use the provided balance, rounded as stored.
+        let balance_to_set = (balance * money::SCALE).round() / money::SCALE;
 
         tx.execute(
-            "INSERT INTO accounts (name, balance, currency) VALUES (?1, ?2, ?3)",
-            params![name_trimmed, balance_to_set, currency],
+            "INSERT INTO accounts (name, balance_e4, currency) VALUES (?1, ?2, ?3)",
+            params![name_trimmed, Money(balance_to_set), currency],
         )
         .map_err(|e| e.to_string())?;
 
         let id = tx.last_insert_rowid() as i32;
 
         // Create opening transaction if balance is non-zero
-        if balance.abs() > f64::EPSILON {
+        if balance_to_set.abs() > f64::EPSILON {
             let (payee, notes, category) = if let Some(details) = initial_transaction {
                 (details.payee, details.notes, details.category)
             } else {
@@ -70,13 +71,13 @@ pub fn create_account_db(
             };
 
             tx.execute(
-            "INSERT INTO transactions (account_id, date, payee, notes, category, amount, currency) VALUES (?1, date('now'), ?2, ?3, ?4, ?5, ?6)",
+            "INSERT INTO transactions (account_id, date, payee, notes, category, amount_e4, currency) VALUES (?1, date('now'), ?2, ?3, ?4, ?5, ?6)",
             params![
                 id,
                 payee,
                 notes,
                 category,
-                balance_to_set,
+                Money(balance_to_set),
                 currency
             ],
         )
@@ -103,6 +104,28 @@ pub fn create_account_db(
     })
 }
 
+const ACCOUNT_COLUMNS: &str = "id, name, balance_e4, currency, archived";
+
+fn read_account(row: &rusqlite::Row<'_>) -> rusqlite::Result<Account> {
+    Ok(Account {
+        id: row.get(0)?,
+        name: row.get(1)?,
+        balance: money::get(row, 2)?,
+        currency: row.get(3)?,
+        exchange_rate: 1.0,
+        archived: row.get::<_, i32>(4)? != 0,
+    })
+}
+
+fn load_account(conn: &Connection, id: i32) -> Result<Account, String> {
+    conn.query_row(
+        &format!("SELECT {ACCOUNT_COLUMNS} FROM accounts WHERE id = ?1"),
+        params![id],
+        read_account,
+    )
+    .map_err(|e| e.to_string())
+}
+
 /// Keeps transfers and scheduled transfers naming this account by its new name.
 /// Call before the account row is renamed.
 fn rename_transfer_payees(
@@ -114,7 +137,7 @@ fn rename_transfer_payees(
         "UPDATE transactions SET payee = ?2
          WHERE payee = (SELECT name FROM accounts WHERE id = ?1)
            AND (linked_tx_id IN (SELECT id FROM transactions WHERE account_id = ?1)
-                OR (linked_tx_id IS NULL AND category = 'Transfer'))",
+                OR (linked_tx_id IS NULL AND kind = 'transfer'))",
         params![account_id, new_name],
     )
     .map_err(|e| e.to_string())?;
@@ -164,24 +187,7 @@ pub fn rename_account_db(db_path: &Path, id: i32, new_name: String) -> Result<Ac
         .map_err(|e| e.to_string())?;
         tx.commit().map_err(|e| e.to_string())?;
 
-        let mut stmt = conn
-            .prepare("SELECT id, name, balance, currency, archived FROM accounts WHERE id = ?1")
-            .map_err(|e| e.to_string())?;
-
-        let account = stmt
-            .query_row(params![id], |row| {
-                Ok(Account {
-                    id: row.get(0)?,
-                    name: row.get(1)?,
-                    balance: row.get(2)?,
-                    currency: row.get(3)?,
-                    exchange_rate: 1.0,
-                    archived: row.get::<_, i32>(4)? != 0,
-                })
-            })
-            .map_err(|e| e.to_string())?;
-
-        Ok(account)
+        load_account(&conn, id)
     })
 }
 
@@ -226,24 +232,7 @@ pub fn update_account_db(
         .map_err(|e| e.to_string())?;
         tx.commit().map_err(|e| e.to_string())?;
 
-        let mut stmt = conn
-            .prepare("SELECT id, name, balance, currency, archived FROM accounts WHERE id = ?1")
-            .map_err(|e| e.to_string())?;
-
-        let account = stmt
-            .query_row(params![id], |row| {
-                Ok(Account {
-                    id: row.get(0)?,
-                    name: row.get(1)?,
-                    balance: row.get(2)?,
-                    currency: row.get(3)?,
-                    exchange_rate: 1.0,
-                    archived: row.get::<_, i32>(4)? != 0,
-                })
-            })
-            .map_err(|e| e.to_string())?;
-
-        Ok(account)
+        load_account(&conn, id)
     })
 }
 
@@ -311,19 +300,12 @@ pub fn get_accounts_with_archived_db(
         let conn = crate::db_init::open_db(db_path)?;
 
         let mut stmt = conn
-            .prepare("SELECT id, name, balance, currency, archived FROM accounts WHERE archived = 0 OR ?1")
+            .prepare(&format!(
+                "SELECT {ACCOUNT_COLUMNS} FROM accounts WHERE archived = 0 OR ?1"
+            ))
             .map_err(|e| e.to_string())?;
         let account_iter = stmt
-            .query_map(params![include_archived], |row| {
-                Ok(Account {
-                    id: row.get(0)?,
-                    name: row.get(1)?,
-                    balance: row.get(2)?,
-                    currency: row.get(3)?,
-                    exchange_rate: 1.0,
-                    archived: row.get::<_, i32>(4)? != 0,
-                })
-            })
+            .query_map(params![include_archived], read_account)
             .map_err(|e| e.to_string())?;
 
         let mut accounts = Vec::new();
@@ -372,7 +354,7 @@ pub fn get_accounts_summary_with_archived_db(
         let conn = crate::db_init::open_db(db_path)?;
 
         let mut stmt = conn
-        .prepare("SELECT account_id, currency, total FROM account_currency_totals WHERE ?1 OR account_id NOT IN (SELECT id FROM accounts WHERE archived = 1)")
+        .prepare("SELECT account_id, currency, total_e4 FROM account_currency_totals WHERE ?1 OR account_id NOT IN (SELECT id FROM accounts WHERE archived = 1)")
         .map_err(|e| e.to_string())?;
 
         let rows = stmt
@@ -380,7 +362,7 @@ pub fn get_accounts_summary_with_archived_db(
                 Ok((
                     row.get::<_, i32>(0)?,
                     row.get::<_, String>(1)?,
-                    row.get::<_, f64>(2)?,
+                    money::get(row, 2)?,
                 ))
             })
             .map_err(|e| e.to_string())?;

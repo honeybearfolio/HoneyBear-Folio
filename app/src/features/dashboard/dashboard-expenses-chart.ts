@@ -9,6 +9,7 @@ import type { GetPriceFn } from "./dashboard-prices";
 import type { DashboardChartSeries } from "./dashboard-series";
 import { computeExpenseDateRange } from "./dashboard-time-range";
 import type { Transaction } from "./dashboard-types";
+import { isTrade, isTransfer } from "../../utils/transaction-kind";
 
 export interface ExpensesByCategoryChartData {
   empty?: boolean;
@@ -58,8 +59,8 @@ export function buildExpensesByCategoryData({
   const expenses = filteredTransactions.filter(
     (tx) =>
       tx.amount < 0 &&
-      tx.category !== "Transfer" &&
-      !tx.ticker &&
+      !isTransfer(tx) &&
+      !isTrade(tx) &&
       tx.date >= startStr &&
       tx.date <= endStr,
   );

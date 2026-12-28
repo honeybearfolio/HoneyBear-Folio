@@ -182,20 +182,20 @@ fn test_compute_net_worth_snapshot_with_quotes() {
     let (_dir, db_path) = setup_db();
     let conn = Connection::open(&db_path).unwrap();
     conn.execute(
-        "INSERT INTO accounts (name, balance, currency) VALUES ('Brokerage', 1000.0, 'USD')",
+        "INSERT INTO accounts (name, balance_e4, currency) VALUES ('Brokerage', 10000000, 'USD')",
         [],
     )
     .unwrap();
     let account_id: i32 = conn.last_insert_rowid() as i32;
     conn.execute(
-        "INSERT INTO transactions (account_id, date, payee, amount)
-         VALUES (?1, '2023-12-01', 'Deposit', 2500.0)",
+        "INSERT INTO transactions (account_id, date, payee, amount_e4)
+         VALUES (?1, '2023-12-01', 'Deposit', 25000000)",
         rusqlite::params![account_id],
     )
     .unwrap();
     conn.execute(
-        "INSERT INTO transactions (account_id, date, payee, amount, ticker, shares, price_per_share)
-         VALUES (?1, '2024-01-01', 'Buy AAPL', -1500.0, 'AAPL', 10.0, 150.0)",
+        "INSERT INTO transactions (account_id, date, payee, amount_e4, ticker, shares, price_per_share)
+         VALUES (?1, '2024-01-01', 'Buy AAPL', -15000000, 'AAPL', 10.0, 150.0)",
         rusqlite::params![account_id],
     )
     .unwrap();
@@ -349,13 +349,13 @@ async fn test_chat_transaction_filters_preserve_order_and_unicode() {
     let (_dir, db_path) = setup_db();
     let conn = Connection::open(&db_path).unwrap();
     conn.execute(
-        "INSERT INTO accounts (name, balance, archived) VALUES ('Active', 0, 0)",
+        "INSERT INTO accounts (name, balance_e4, archived) VALUES ('Active', 0, 0)",
         [],
     )
     .unwrap();
     let account = conn.last_insert_rowid();
     conn.execute(
-        "INSERT INTO accounts (name, balance, archived) VALUES ('Archived', 0, 1)",
+        "INSERT INTO accounts (name, balance_e4, archived) VALUES ('Archived', 0, 1)",
         [],
     )
     .unwrap();
@@ -368,7 +368,7 @@ async fn test_chat_transaction_filters_preserve_order_and_unicode() {
         (archived, "2024-04-01", "CAFÉ 100%_shop", Some("ÉPICERIE")),
     ] {
         conn.execute(
-            "INSERT INTO transactions (account_id, date, payee, category, amount) VALUES (?1, ?2, ?3, ?4, 0)",
+            "INSERT INTO transactions (account_id, date, payee, category, amount_e4) VALUES (?1, ?2, ?3, ?4, 0)",
             rusqlite::params![id, date, payee, category],
         ).unwrap();
     }
@@ -398,7 +398,7 @@ async fn test_chat_transaction_filters_preserve_order_and_unicode() {
     );
 
     conn.execute(
-        "INSERT INTO transactions (account_id, date, payee, category, amount)
+        "INSERT INTO transactions (account_id, date, payee, category, amount_e4)
          VALUES (?1, '2024-01-15', 'CAFÉ 100%_shop', 'ÉPICERIE', 'invalid')",
         [account],
     )
@@ -418,7 +418,7 @@ fn test_grouped_portfolio_matches_chronological_cost_basis() {
     let (_dir, db_path) = setup_db();
     let conn = Connection::open(&db_path).unwrap();
     conn.execute(
-        "INSERT INTO accounts (name, balance, archived) VALUES ('One', 0, 0), ('Two', 0, 0), ('Old', 0, 1)",
+        "INSERT INTO accounts (name, balance_e4, archived) VALUES ('One', 0, 0), ('Two', 0, 0), ('Old', 0, 1)",
         [],
     )
     .unwrap();
@@ -433,8 +433,8 @@ fn test_grouped_portfolio_matches_chronological_cost_basis() {
         (3, "2020-01-01", "AAPL", Some(50.0), Some(1.0), None),
     ] {
         conn.execute(
-            "INSERT INTO transactions (account_id, date, payee, amount, ticker, shares, price_per_share, fee)
-             VALUES (?1, ?2, 'Trade', 0, ?3, ?4, ?5, ?6)",
+            "INSERT INTO transactions (account_id, date, payee, amount_e4, ticker, shares, price_per_share, fee_e4)
+             VALUES (?1, ?2, 'Trade', 0, ?3, ?4, ?5, CAST(ROUND(?6 * 10000) AS INTEGER))",
             rusqlite::params![account, date, ticker, shares, price, fee],
         ).unwrap();
     }

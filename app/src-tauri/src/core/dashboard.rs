@@ -1,7 +1,8 @@
 //! Dashboard aggregates. Chart series stay in-process; widget rules load only
 //! the rows that match a SQL `WHERE` clause.
 
-use crate::models::Transaction;
+use crate::models::{Transaction, TransactionKind};
+use crate::money;
 use chrono::{Datelike, NaiveDate};
 use rusqlite::functions::FunctionFlags;
 use rusqlite::types::ToSql;
@@ -88,6 +89,23 @@ struct LedgerTx {
     ticker: Option<String>,
     shares: Option<f64>,
     currency: Option<String>,
+    kind: TransactionKind,
+}
+
+impl LedgerTx {
+    fn as_transaction(&self) -> Transaction {
+        Transaction {
+            account_id: self.account_id,
+            date: self.date.clone(),
+            category: self.category.clone(),
+            amount: self.amount,
+            ticker: self.ticker.clone(),
+            shares: self.shares,
+            currency: self.currency.clone(),
+            kind: self.kind,
+            ..Transaction::default()
+        }
+    }
 }
 
 struct AccountWalk {
@@ -195,7 +213,8 @@ fn ticker_of(tx: &LedgerTx) -> Option<&str> {
 }
 
 fn counts_as_cash_flow(tx: &LedgerTx) -> bool {
-    tx.category.as_deref() != Some("Transfer") && ticker_of(tx).is_none()
+    let row = tx.as_transaction();
+    !row.is_transfer() && !row.is_trade()
 }
 
 impl PriceBook {
@@ -283,7 +302,7 @@ fn load_accounts(conn: &rusqlite::Connection, ids: &[i32]) -> Result<Vec<LedgerA
         return Ok(Vec::new());
     }
     let sql = format!(
-        "SELECT id, balance, currency FROM accounts WHERE id IN ({})",
+        "SELECT id, balance_e4, currency FROM accounts WHERE id IN ({})",
         placeholders(ids.len())
     );
     let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
@@ -292,7 +311,7 @@ fn load_accounts(conn: &rusqlite::Connection, ids: &[i32]) -> Result<Vec<LedgerA
         .query_map(rusqlite::params_from_iter(params), |row| {
             Ok((
                 row.get::<_, i32>(0)?,
-                row.get::<_, f64>(1)?,
+                money::get(row, 1)?,
                 row.get::<_, Option<String>>(2)?,
             ))
         })
@@ -319,7 +338,7 @@ fn load_transactions(conn: &rusqlite::Connection, ids: &[i32]) -> Result<Vec<Led
         return Ok(Vec::new());
     }
     let sql = format!(
-        "SELECT account_id, date, amount, category, ticker, shares, currency \
+        "SELECT account_id, date, amount_e4, category, ticker, shares, currency, kind \
          FROM transactions WHERE account_id IN ({}) ORDER BY date ASC, id ASC",
         placeholders(ids.len())
     );
@@ -330,11 +349,12 @@ fn load_transactions(conn: &rusqlite::Connection, ids: &[i32]) -> Result<Vec<Led
             Ok(LedgerTx {
                 account_id: row.get(0)?,
                 date: row.get(1)?,
-                amount: row.get(2)?,
+                amount: money::get(row, 2)?,
                 category: row.get(3)?,
                 ticker: row.get(4)?,
                 shares: row.get(5)?,
                 currency: row.get(6)?,
+                kind: row.get(7)?,
             })
         })
         .map_err(|e| e.to_string())?;
@@ -505,6 +525,7 @@ fn build_series(
             ticker: tx.ticker.clone(),
             shares: tx.shares,
             currency: tx.currency.clone(),
+            kind: tx.kind,
         });
     }
 
@@ -673,8 +694,8 @@ fn text_expr(field: &str) -> Result<&'static str, String> {
 
 fn numeric_column(field: &str) -> Option<(&'static str, bool)> {
     match field {
-        "amount" => Some(("t.amount", false)),
-        "fee" => Some(("t.fee", true)),
+        "amount" => Some(("(t.amount_e4 / 10000.0)", false)),
+        "fee" => Some(("(t.fee_e4 / 10000.0)", true)),
         "shares" => Some(("t.shares", true)),
         "price" => Some(("t.price_per_share", true)),
         _ => None,
@@ -847,10 +868,9 @@ pub fn query_dashboard_transactions_db(
         push_filter(&mut clauses, &mut params, filter)?;
     }
     let sql = format!(
-        "SELECT t.id, t.account_id, t.date, t.payee, t.notes, t.category, t.amount, \
-         t.ticker, t.shares, t.price_per_share, t.fee, t.currency \
-         FROM transactions t JOIN accounts a ON a.id = t.account_id \
+        "SELECT {} FROM transactions t JOIN accounts a ON a.id = t.account_id \
          WHERE {} ORDER BY t.date ASC, t.id ASC",
+        crate::transactions::TRANSACTION_COLUMNS,
         clauses.join(" AND ")
     );
 
@@ -860,22 +880,10 @@ pub fn query_dashboard_transactions_db(
         let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
         let refs: Vec<&dyn ToSql> = params.iter().map(|value| value as &dyn ToSql).collect();
         let rows = stmt
-            .query_map(rusqlite::params_from_iter(refs), |row| {
-                Ok(Transaction {
-                    id: row.get(0)?,
-                    account_id: row.get(1)?,
-                    date: row.get(2)?,
-                    payee: row.get(3)?,
-                    notes: row.get(4)?,
-                    category: row.get(5)?,
-                    amount: row.get(6)?,
-                    ticker: row.get(7)?,
-                    shares: row.get(8)?,
-                    price_per_share: row.get(9)?,
-                    fee: row.get(10)?,
-                    currency: row.get(11)?,
-                })
-            })
+            .query_map(
+                rusqlite::params_from_iter(refs),
+                crate::transactions::read_transaction,
+            )
             .map_err(|e| e.to_string())?;
         rows.collect::<Result<Vec<_>, _>>()
             .map_err(|e| e.to_string())
