@@ -113,54 +113,62 @@ pub async fn llm_chat(
     }
 
     let db_path = db_init::get_db_path(&app_handle)?;
-
+    let api_key = config.api_key;
+    let think = think.unwrap_or(false);
     clear_cancelled(conversation_id);
 
-    save_message_db(
-        &db_path,
-        conversation_id,
-        "user",
-        Some(&user_message),
-        None,
-        None,
-        None,
-    )?;
-
-    let history = get_conversation_messages_db(&db_path, conversation_id)?;
-
-    let system_prompt = build_system_prompt(&db_path);
-    let tools = build_tool_definitions();
-
-    let mut messages: Vec<Value> = vec![json!({
-        "role": "system",
-        "content": system_prompt,
-    })];
-    messages.extend(build_history_messages(&history)?);
-
-    let result = run_chat_loop(
-        &app_handle,
-        &base_url,
-        config.api_key.as_deref(),
-        &model,
-        &db_path,
-        conversation_id,
-        &mut messages,
-        &tools,
-        think.unwrap_or(false),
-    )
-    .await;
-
-    if let Err(ref e) = result {
-        let _ = app_handle.emit(
-            "llm-error",
-            LlmErrorEvent {
+    // The reply is delivered through events, not this command's return value.
+    // Returning now closes the IPC request immediately. Holding it open ties the
+    // generation to a webview fetch, which WebKit aborts when the window is
+    // hidden or the assistant view is left — dropping the rest of the answer.
+    tauri::async_runtime::spawn(async move {
+        let result = async {
+            save_message_db(
+                &db_path,
                 conversation_id,
-                error: e.clone(),
-            },
-        );
-    }
+                "user",
+                Some(&user_message),
+                None,
+                None,
+                None,
+            )?;
 
-    result
+            let history = get_conversation_messages_db(&db_path, conversation_id)?;
+            let system_prompt = build_system_prompt(&db_path);
+            let tools = build_tool_definitions();
+            let mut messages: Vec<Value> = vec![json!({
+                "role": "system",
+                "content": system_prompt,
+            })];
+            messages.extend(build_history_messages(&history)?);
+
+            run_chat_loop(
+                &app_handle,
+                &base_url,
+                api_key.as_deref(),
+                &model,
+                &db_path,
+                conversation_id,
+                &mut messages,
+                &tools,
+                think,
+            )
+            .await
+        }
+        .await;
+
+        if let Err(error) = result {
+            let _ = app_handle.emit(
+                "llm-error",
+                LlmErrorEvent {
+                    conversation_id,
+                    error,
+                },
+            );
+        }
+    });
+
+    Ok(())
 }
 
 fn build_history_messages(history: &[super::llm::ChatMessage]) -> Result<Vec<Value>, String> {
