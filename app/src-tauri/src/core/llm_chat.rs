@@ -451,7 +451,14 @@ async fn run_chat_loop(
         )
         .await?;
 
-        emit_context_usage(app_handle, conversation_id, messages, tools, context_window, None);
+        emit_context_usage(
+            app_handle,
+            conversation_id,
+            messages,
+            tools,
+            context_window,
+            None,
+        );
 
         let mut body = json!({
             "model": model,

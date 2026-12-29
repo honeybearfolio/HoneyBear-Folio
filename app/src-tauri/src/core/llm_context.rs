@@ -107,7 +107,9 @@ pub fn measure_context_usage_with_pending(
 }
 
 pub fn context_window_override(settings: &crate::AppSettings) -> Option<u32> {
-    settings.llm_context_window.filter(|&n| (2048..=2_000_000).contains(&n))
+    settings
+        .llm_context_window
+        .filter(|&n| (2048..=2_000_000).contains(&n))
 }
 
 /// Picks manual override, else asks the server (Ollama `/api/show`), else a conservative default.
@@ -225,11 +227,7 @@ pub(crate) fn parse_num_ctx_parameter_line(parameters: &str) -> Option<u32> {
     None
 }
 
-async fn authed_get(
-    client: &reqwest::Client,
-    url: &str,
-    api_key: Option<&str>,
-) -> Option<Value> {
+async fn authed_get(client: &reqwest::Client, url: &str, api_key: Option<&str>) -> Option<Value> {
     let mut request = client.get(url);
     if let Some(key) = api_key.filter(|key| !key.is_empty()) {
         request = request.bearer_auth(key);
@@ -320,7 +318,12 @@ pub(crate) fn parse_context_from_props(body: &Value) -> Option<u32> {
 }
 
 pub(crate) fn parse_context_from_model_entry(entry: &Value) -> Option<u32> {
-    for key in ["context_length", "context_window", "context_size", "num_ctx"] {
+    for key in [
+        "context_length",
+        "context_window",
+        "context_size",
+        "num_ctx",
+    ] {
         if let Some(n) = entry.get(key).and_then(json_number_as_u32) {
             return Some(n);
         }
@@ -411,7 +414,10 @@ fn truncate_stale_tool_payloads(messages: &mut [Value]) {
             continue;
         }
         let truncated: String = text.chars().take(TOOL_CONTENT_TRUNCATE_CHARS).collect();
-        let omitted = text.chars().count().saturating_sub(TOOL_CONTENT_TRUNCATE_CHARS);
+        let omitted = text
+            .chars()
+            .count()
+            .saturating_sub(TOOL_CONTENT_TRUNCATE_CHARS);
         *content = json!(format!(
             "{truncated}\n\n[Tool output truncated to save context: {omitted} characters omitted. Ask again if you need the full data.]"
         ));
@@ -427,7 +433,8 @@ async fn summarize_old_history(
     tools: &[Value],
     target_tokens: u64,
 ) -> Result<(), String> {
-    while estimate_prompt_tokens(messages, tools) > target_tokens && messages.len() > TAIL_MESSAGES_TO_KEEP + 1
+    while estimate_prompt_tokens(messages, tools) > target_tokens
+        && messages.len() > TAIL_MESSAGES_TO_KEEP + 1
     {
         let split = messages.len().saturating_sub(TAIL_MESSAGES_TO_KEEP);
         if split <= 1 {
@@ -439,7 +446,8 @@ async fn summarize_old_history(
         }
         let tail: Vec<Value> = messages[split..].to_vec();
 
-        let summary = request_history_summary(client, base_url, api_key, model, &to_summarize).await?;
+        let summary =
+            request_history_summary(client, base_url, api_key, model, &to_summarize).await?;
 
         let system_content = messages[0]
             .get("content")
@@ -646,12 +654,8 @@ mod tests {
         let messages = vec![json!({"role": "system", "content": "x".repeat(400)})];
         let tools = Vec::<Value>::new();
         let base = measure_context_usage(&messages, &tools, 8192);
-        let with_pending = measure_context_usage_with_pending(
-            &messages,
-            &tools,
-            8192,
-            &"y".repeat(400),
-        );
+        let with_pending =
+            measure_context_usage_with_pending(&messages, &tools, 8192, &"y".repeat(400));
         assert!(with_pending.prompt_tokens > base.prompt_tokens);
         assert!(with_pending.percent_used > base.percent_used);
     }
