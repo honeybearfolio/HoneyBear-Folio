@@ -25,6 +25,8 @@ export default function LlmSettingsSection({
   const [llmModel, setLlmModel] = useState("");
   const [apiKey, setApiKey] = useState("");
   const [models, setModels] = useState<OllamaModel[]>([]);
+  const [contextWindow, setContextWindow] = useState("");
+  const [detectedContext, setDetectedContext] = useState<number | null>(null);
   const [connected, setConnected] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(false);
   const confirm = useConfirm();
@@ -35,15 +37,37 @@ export default function LlmSettingsSection({
       if (s.url) setLlmUrl(s.url);
       if (s.model) setLlmModel(s.model);
       if (s.api_key) setApiKey(s.api_key);
+      if (s.context_window) setContextWindow(String(s.context_window));
+      else setContextWindow("");
     });
   }, []);
 
-  async function saveSettings(model = llmModel) {
+  async function refreshDetectedContext() {
+    try {
+      const detected = await rust.detect_llm_context_window();
+      setDetectedContext(detected);
+    } catch {
+      setDetectedContext(null);
+    }
+  }
+
+  async function saveSettings(model = llmModel, window = contextWindow) {
+    const trimmed = window.trim();
+    const parsed = Number.parseInt(trimmed, 10);
+    const useAuto = trimmed.length === 0;
     await rust.set_llm_settings({
       url: llmUrl,
       model,
       apiKey,
+      ...(useAuto
+        ? { contextWindowAuto: true }
+        : Number.isFinite(parsed) && parsed >= 2048
+          ? { contextWindow: parsed }
+          : { contextWindowAuto: true }),
     });
+    if (useAuto) {
+      await refreshDetectedContext();
+    }
   }
 
   async function handleTestConnection() {
@@ -55,6 +79,7 @@ export default function LlmSettingsSection({
       if (ok) {
         const list = await rust.list_llm_models();
         setModels(list);
+        await refreshDetectedContext();
       }
     } catch {
       setConnected(false);
@@ -203,6 +228,42 @@ export default function LlmSettingsSection({
           />
           <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
             {t("chat.provider_hint")}
+          </p>
+        </div>
+
+        <div>
+          <label
+            htmlFor="llm-context-window"
+            className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1"
+          >
+            {t("chat.context_window")}
+          </label>
+          <input
+            id="llm-context-window"
+            type="number"
+            min={2048}
+            step={1024}
+            value={contextWindow}
+            placeholder={
+              detectedContext
+                ? t("chat.context_window_auto_placeholder", {
+                    count: detectedContext,
+                  })
+                : t("chat.context_window_auto")
+            }
+            onChange={(e) => {
+              setContextWindow(e.target.value);
+            }}
+            onBlur={() => {
+              void saveSettings();
+            }}
+            className="w-full bg-white dark:bg-slate-700 text-slate-700 dark:text-white text-sm py-1 px-2 rounded border border-slate-200 dark:border-slate-700 outline-none focus:ring-2 focus:ring-brand-500"
+          />
+          <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
+            {t("chat.context_window_hint")}
+            {detectedContext && !contextWindow.trim()
+              ? ` ${t("chat.context_window_detected", { count: detectedContext })}`
+              : null}
           </p>
         </div>
 

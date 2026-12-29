@@ -20,6 +20,8 @@ pub struct LlmSettings {
     pub url: String,
     pub model: String,
     pub api_key: Option<String>,
+    /// Manual override in tokens; `None` = auto-detect from the server when chatting.
+    pub context_window: Option<u32>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -104,6 +106,7 @@ pub(crate) fn current_llm_settings(settings: &AppSettings) -> Result<LlmSettings
         url,
         model,
         api_key,
+        context_window: super::llm_context::context_window_override(settings),
     })
 }
 
@@ -198,6 +201,8 @@ pub fn set_llm_settings(
     url: Option<String>,
     model: Option<String>,
     api_key: Option<String>,
+    context_window: Option<u32>,
+    context_window_auto: Option<bool>,
 ) -> Result<(), String> {
     let mut settings = db_init::read_settings(&app_handle)?;
     let current = current_llm_settings(&settings)?;
@@ -212,8 +217,38 @@ pub fn set_llm_settings(
         let trimmed = key.trim();
         settings.llm_api_key = (!trimmed.is_empty()).then(|| trimmed.to_string());
     }
+    if context_window_auto == Some(true) {
+        settings.llm_context_window = None;
+    } else if let Some(window) = context_window {
+        if !(2048..=2_000_000).contains(&window) {
+            return Err("Context window must be between 2048 and 2000000 tokens.".to_string());
+        }
+        settings.llm_context_window = Some(window);
+    }
     db_init::write_settings(&app_handle, &settings)?;
     Ok(())
+}
+
+/// Returns the context window the server reports for the configured model (ignores manual override).
+#[tauri::command]
+pub async fn detect_llm_context_window(app_handle: AppHandle) -> Result<u32, String> {
+    let settings = db_init::read_settings(&app_handle)?;
+    let config = current_llm_settings(&settings)?;
+    if config.model.is_empty() {
+        return Err("No LLM model configured.".to_string());
+    }
+    let client = reqwest::Client::new();
+    super::llm_context::detect_context_window_from_api(
+        &client,
+        &config.url,
+        config.api_key.as_deref(),
+        &config.model,
+    )
+    .await
+    .ok_or_else(|| {
+        "Could not detect context window from the server. Set it manually in Settings if needed."
+            .to_string()
+    })
 }
 
 pub(crate) async fn fetch_openai_models(

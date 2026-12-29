@@ -11,6 +11,7 @@ vi.mock("../../../api/tauri-client", () => ({
     check_llm_connection: vi.fn(),
     list_llm_models: vi.fn(),
     delete_all_conversations: vi.fn(),
+    detect_llm_context_window: vi.fn(),
   },
 }));
 
@@ -69,6 +70,7 @@ describe("LlmSettingsSection", () => {
     vi.mocked(rust.check_llm_connection).mockResolvedValue(false);
     vi.mocked(rust.list_llm_models).mockResolvedValue([]);
     vi.mocked(rust.delete_all_conversations).mockResolvedValue(undefined);
+    vi.mocked(rust.detect_llm_context_window).mockResolvedValue(8192);
   });
 
   it("loads stored LLM settings on mount", async () => {

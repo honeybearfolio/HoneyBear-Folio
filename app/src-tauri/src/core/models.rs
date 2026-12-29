@@ -223,6 +223,9 @@ pub struct AppSettings {
     pub llm_url: Option<String>,
     #[serde(default)]
     pub llm_model: Option<String>,
+    /// Model context window in tokens (used for compaction). None → backend default.
+    #[serde(default)]
+    pub llm_context_window: Option<u32>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
