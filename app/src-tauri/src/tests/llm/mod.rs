@@ -4,8 +4,8 @@ use crate::core::llm::{
     create_conversation_db, current_llm_settings, default_llm_url, delete_all_conversations_db,
     delete_conversation_db, detect_llm_context_window_from_config, fetch_openai_models,
     get_conversation_messages_db, get_conversations_db, merge_llm_settings, openai_api_url,
-    parse_openai_models, rename_conversation_db, save_message_db_for_test, validate_ollama_base_url,
-    validate_openai_base_url,
+    parse_openai_models, rename_conversation_db, save_message_db_for_test,
+    validate_ollama_base_url, validate_openai_base_url,
 };
 use crate::create_account_db;
 use crate::tests::common::setup_db;
@@ -82,8 +82,7 @@ fn test_current_llm_settings_legacy_ollama_and_openai_paths() {
 fn test_openai_api_url_appends_endpoint_to_configured_path() {
     let url = openai_api_url("http://localhost:11434/v1", "/models").unwrap();
     assert_eq!(url, "http://localhost:11434/v1/models");
-    let nested =
-        openai_api_url("http://localhost:1234/v1/chat", "/completions").unwrap();
+    let nested = openai_api_url("http://localhost:1234/v1/chat", "/completions").unwrap();
     assert!(nested.ends_with("/v1/chat/completions"));
 }
 
@@ -122,7 +121,15 @@ fn test_merge_llm_settings_updates_context_and_api_key() {
     assert_eq!(settings.llm_api_key.as_deref(), Some("bearer-key"));
     assert_eq!(settings.llm_context_window, Some(16_384));
 
-    merge_llm_settings(&mut settings, None, None, Some("   ".to_string()), None, None).unwrap();
+    merge_llm_settings(
+        &mut settings,
+        None,
+        None,
+        Some("   ".to_string()),
+        None,
+        None,
+    )
+    .unwrap();
     assert!(settings.llm_api_key.is_none());
 
     merge_llm_settings(&mut settings, None, None, None, None, Some(true)).unwrap();
@@ -145,9 +152,7 @@ async fn test_fetch_openai_models_success_and_errors() {
     });
 
     let base = format!("{}/v1", server.base_url());
-    let models = fetch_openai_models(&base, Some("test-key"))
-        .await
-        .unwrap();
+    let models = fetch_openai_models(&base, Some("test-key")).await.unwrap();
     assert_eq!(models[0].name, "local-model");
 
     let bad = fetch_openai_models("http://127.0.0.1:9/v1", None).await;
@@ -171,7 +176,9 @@ async fn test_detect_llm_context_window_from_config() {
         api_key: None,
         context_window: Some(99_999),
     };
-    let detected = detect_llm_context_window_from_config(&config).await.unwrap();
+    let detected = detect_llm_context_window_from_config(&config)
+        .await
+        .unwrap();
     assert_eq!(detected, 12_288);
 
     let empty_model = crate::core::llm::LlmSettings {

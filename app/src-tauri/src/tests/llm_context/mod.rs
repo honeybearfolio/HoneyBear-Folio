@@ -137,8 +137,7 @@ async fn detect_context_window_uses_bearer_token_on_models_request() {
 
     let client = reqwest::Client::new();
     let base = format!("{}/v1", server.base_url());
-    let detected =
-        detect_context_window_from_api(&client, &base, Some("secret"), "secure").await;
+    let detected = detect_context_window_from_api(&client, &base, Some("secret"), "secure").await;
     assert_eq!(detected, Some(8192));
 }
 
@@ -160,17 +159,10 @@ async fn compact_messages_truncates_tool_payloads_without_summary_when_enough() 
             "tool_call_id": format!("call-tail-{i}"),
         }));
     }
-    let changed = compact_messages_if_needed(
-        &client,
-        &base,
-        None,
-        "model",
-        &mut messages,
-        &[],
-        32_768,
-    )
-    .await
-    .unwrap();
+    let changed =
+        compact_messages_if_needed(&client, &base, None, "model", &mut messages, &[], 32_768)
+            .await
+            .unwrap();
     assert!(changed);
     let early_tool = messages[1]["content"].as_str().unwrap();
     assert!(early_tool.contains("truncated"));
@@ -191,16 +183,8 @@ async fn compact_messages_surfaces_summary_api_failure() {
     let client = reqwest::Client::new();
     let base = format!("{}/v1", server.base_url());
     let mut messages = huge_conversation_messages();
-    let err = compact_messages_if_needed(
-        &client,
-        &base,
-        None,
-        "local",
-        &mut messages,
-        &[],
-        8_192,
-    )
-    .await;
+    let err =
+        compact_messages_if_needed(&client, &base, None, "local", &mut messages, &[], 8_192).await;
     assert!(err.is_err());
     assert!(err.unwrap_err().contains("Context compaction failed"));
 }
@@ -231,8 +215,7 @@ async fn detect_context_window_from_openai_models_list() {
 
     let client = reqwest::Client::new();
     let base = format!("{}/v1", server.base_url());
-    let detected =
-        detect_context_window_from_api(&client, &base, None, "local").await;
+    let detected = detect_context_window_from_api(&client, &base, None, "local").await;
     assert_eq!(detected, Some(16_384));
     assert_eq!(
         parse_context_from_models_list(
@@ -255,8 +238,7 @@ async fn detect_context_window_from_ollama_show() {
 
     let client = reqwest::Client::new();
     let base = format!("{}/v1", server.base_url());
-    let detected =
-        detect_context_window_from_api(&client, &base, None, "llama3").await;
+    let detected = detect_context_window_from_api(&client, &base, None, "llama3").await;
     assert_eq!(detected, Some(8192));
 }
 
@@ -276,8 +258,7 @@ async fn detect_context_window_from_llama_props() {
 
     let client = reqwest::Client::new();
     let base = format!("{}/v1", server.base_url());
-    let detected =
-        detect_context_window_from_api(&client, &base, None, "model").await;
+    let detected = detect_context_window_from_api(&client, &base, None, "model").await;
     assert_eq!(detected, Some(2048));
     assert_eq!(
         parse_context_from_props(&json!({ "default_generation_settings": { "n_ctx": 2048 } })),
@@ -293,8 +274,7 @@ async fn detect_context_window_from_model_by_id_endpoint() {
         then.status(200).json_body(json!({ "data": [] }));
     });
     server.mock(|when, then| {
-        when.method(Method::GET)
-            .path("/v1/models/unsloth%2FQwen");
+        when.method(Method::GET).path("/v1/models/unsloth%2FQwen");
         then.status(200).json_body(json!({
             "id": "unsloth/Qwen",
             "context_length": 32768
@@ -303,21 +283,15 @@ async fn detect_context_window_from_model_by_id_endpoint() {
 
     let client = reqwest::Client::new();
     let base = format!("{}/v1", server.base_url());
-    let detected =
-        detect_context_window_from_api(&client, &base, None, "unsloth/Qwen").await;
+    let detected = detect_context_window_from_api(&client, &base, None, "unsloth/Qwen").await;
     assert_eq!(detected, Some(32_768));
 }
 
 #[tokio::test]
 async fn detect_context_window_returns_none_for_unreachable_server() {
     let client = reqwest::Client::new();
-    let detected = detect_context_window_from_api(
-        &client,
-        "http://127.0.0.1:9/v1",
-        None,
-        "model",
-    )
-    .await;
+    let detected =
+        detect_context_window_from_api(&client, "http://127.0.0.1:9/v1", None, "model").await;
     assert!(detected.is_none());
 }
 
@@ -327,17 +301,10 @@ async fn compact_messages_noop_when_under_threshold() {
     let client = reqwest::Client::new();
     let base = format!("{}/v1", server.base_url());
     let mut messages = vec![json!({ "role": "system", "content": "tiny" })];
-    let changed = compact_messages_if_needed(
-        &client,
-        &base,
-        None,
-        "model",
-        &mut messages,
-        &[],
-        32_768,
-    )
-    .await
-    .unwrap();
+    let changed =
+        compact_messages_if_needed(&client, &base, None, "model", &mut messages, &[], 32_768)
+            .await
+            .unwrap();
     assert!(!changed);
 }
 
@@ -362,17 +329,10 @@ async fn compact_messages_summarizes_old_turns_when_context_is_full() {
         "type": "function",
         "function": { "name": "get_accounts" }
     })];
-    let changed = compact_messages_if_needed(
-        &client,
-        &base,
-        None,
-        "local",
-        &mut messages,
-        &tools,
-        8_192,
-    )
-    .await
-    .unwrap();
+    let changed =
+        compact_messages_if_needed(&client, &base, None, "local", &mut messages, &tools, 8_192)
+            .await
+            .unwrap();
     assert!(changed);
     let system = messages[0]["content"].as_str().unwrap();
     assert!(system.contains("Earlier conversation summary"));
@@ -382,13 +342,7 @@ async fn compact_messages_summarizes_old_turns_when_context_is_full() {
 #[tokio::test]
 async fn resolve_context_window_falls_back_to_default_when_detection_fails() {
     let client = reqwest::Client::new();
-    let window = resolve_context_window(
-        &client,
-        None,
-        "http://127.0.0.1:9/v1",
-        None,
-        "model",
-    )
-    .await;
+    let window =
+        resolve_context_window(&client, None, "http://127.0.0.1:9/v1", None, "model").await;
     assert_eq!(window, DEFAULT_CONTEXT_WINDOW);
 }

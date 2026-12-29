@@ -30,8 +30,7 @@ pub fn estimate_token_count(text: &str) -> u64 {
 }
 
 pub fn estimate_value_tokens(value: &Value) -> u64 {
-    serde_json::to_string(value)
-        .map_or(0, |serialized| estimate_token_count(&serialized))
+    serde_json::to_string(value).map_or(0, |serialized| estimate_token_count(&serialized))
 }
 
 pub fn estimate_prompt_tokens(messages: &[Value], tools: &[Value]) -> u64 {
