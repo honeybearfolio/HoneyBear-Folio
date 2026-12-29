@@ -117,6 +117,7 @@ describe("LlmSettingsSection", () => {
         url: "http://localhost:1234/v1",
         model: "",
         apiKey: "local-secret",
+        contextWindowAuto: true,
       });
     });
   });
