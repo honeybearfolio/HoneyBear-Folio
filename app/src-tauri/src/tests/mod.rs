@@ -37,6 +37,8 @@ pub mod io;
 
 pub mod llm;
 
+pub mod llm_context;
+
 pub mod utils;
 
 pub mod coverage_boost;

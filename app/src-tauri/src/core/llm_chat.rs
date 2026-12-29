@@ -141,20 +141,24 @@ fn streaming_pending_text(content: &str, thinking: &str) -> String {
     format!("{thinking}\n{content}")
 }
 
+struct StreamingContextThrottle<'a> {
+    content: &'a str,
+    thinking: &'a str,
+    last_emitted_pending_tokens: &'a mut u64,
+}
+
 fn maybe_emit_streaming_context_usage(
     app_handle: &AppHandle,
     conversation_id: i64,
     messages: &[Value],
     tools: &[Value],
     context_window: u32,
-    content: &str,
-    thinking: &str,
-    last_emitted_pending_tokens: &mut u64,
+    stream: &mut StreamingContextThrottle<'_>,
 ) {
-    let pending = streaming_pending_text(content, thinking);
+    let pending = streaming_pending_text(stream.content, stream.thinking);
     let pending_tokens = estimate_token_count(&pending);
-    if *last_emitted_pending_tokens == 0
-        || pending_tokens >= last_emitted_pending_tokens.saturating_add(256)
+    if *stream.last_emitted_pending_tokens == 0
+        || pending_tokens >= stream.last_emitted_pending_tokens.saturating_add(256)
     {
         emit_context_usage(
             app_handle,
@@ -164,7 +168,7 @@ fn maybe_emit_streaming_context_usage(
             context_window,
             Some(&pending),
         );
-        *last_emitted_pending_tokens = pending_tokens;
+        *stream.last_emitted_pending_tokens = pending_tokens;
     }
 }
 
@@ -616,9 +620,11 @@ async fn run_chat_loop(
                             messages,
                             tools,
                             context_window,
-                            &full_content,
-                            &full_thinking,
-                            &mut last_streaming_context_emit,
+                            &mut StreamingContextThrottle {
+                                content: &full_content,
+                                thinking: &full_thinking,
+                                last_emitted_pending_tokens: &mut last_streaming_context_emit,
+                            },
                         );
                     }
                 }

@@ -194,18 +194,16 @@ pub fn get_llm_settings(app_handle: AppHandle) -> Result<LlmSettings, String> {
     current_llm_settings(&settings)
 }
 
-/// Sets and validates the OpenAI-compatible server URL, model, and API key.
-#[tauri::command]
-pub fn set_llm_settings(
-    app_handle: AppHandle,
+/// Applies LLM settings fields onto persisted app settings (shared by the Tauri command and tests).
+pub(crate) fn merge_llm_settings(
+    settings: &mut AppSettings,
     url: Option<String>,
     model: Option<String>,
     api_key: Option<String>,
     context_window: Option<u32>,
     context_window_auto: Option<bool>,
 ) -> Result<(), String> {
-    let mut settings = db_init::read_settings(&app_handle)?;
-    let current = current_llm_settings(&settings)?;
+    let current = current_llm_settings(settings)?;
     let configured_url = url.unwrap_or(current.url);
     settings.llm_url = Some(validate_openai_base_url(&configured_url)?.to_string());
     if let Some(model) = model {
@@ -225,15 +223,36 @@ pub fn set_llm_settings(
         }
         settings.llm_context_window = Some(window);
     }
+    Ok(())
+}
+
+/// Sets and validates the OpenAI-compatible server URL, model, and API key.
+#[tauri::command]
+pub fn set_llm_settings(
+    app_handle: AppHandle,
+    url: Option<String>,
+    model: Option<String>,
+    api_key: Option<String>,
+    context_window: Option<u32>,
+    context_window_auto: Option<bool>,
+) -> Result<(), String> {
+    let mut settings = db_init::read_settings(&app_handle)?;
+    merge_llm_settings(
+        &mut settings,
+        url,
+        model,
+        api_key,
+        context_window,
+        context_window_auto,
+    )?;
     db_init::write_settings(&app_handle, &settings)?;
     Ok(())
 }
 
 /// Returns the context window the server reports for the configured model (ignores manual override).
-#[tauri::command]
-pub async fn detect_llm_context_window(app_handle: AppHandle) -> Result<u32, String> {
-    let settings = db_init::read_settings(&app_handle)?;
-    let config = current_llm_settings(&settings)?;
+pub(crate) async fn detect_llm_context_window_from_config(
+    config: &LlmSettings,
+) -> Result<u32, String> {
     if config.model.is_empty() {
         return Err("No LLM model configured.".to_string());
     }
@@ -249,6 +268,14 @@ pub async fn detect_llm_context_window(app_handle: AppHandle) -> Result<u32, Str
         "Could not detect context window from the server. Set it manually in Settings if needed."
             .to_string()
     })
+}
+
+/// Returns the context window the server reports for the configured model (ignores manual override).
+#[tauri::command]
+pub async fn detect_llm_context_window(app_handle: AppHandle) -> Result<u32, String> {
+    let settings = db_init::read_settings(&app_handle)?;
+    let config = current_llm_settings(&settings)?;
+    detect_llm_context_window_from_config(&config).await
 }
 
 pub(crate) async fn fetch_openai_models(

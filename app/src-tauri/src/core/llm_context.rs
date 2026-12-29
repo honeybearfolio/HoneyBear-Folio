@@ -1,3 +1,5 @@
+use std::fmt::Write;
+
 use serde::Serialize;
 use serde_json::{json, Value};
 
@@ -29,8 +31,7 @@ pub fn estimate_token_count(text: &str) -> u64 {
 
 pub fn estimate_value_tokens(value: &Value) -> u64 {
     serde_json::to_string(value)
-        .map(|serialized| estimate_token_count(&serialized))
-        .unwrap_or(0)
+        .map_or(0, |serialized| estimate_token_count(&serialized))
 }
 
 pub fn estimate_prompt_tokens(messages: &[Value], tools: &[Value]) -> u64 {
@@ -40,7 +41,7 @@ pub fn estimate_prompt_tokens(messages: &[Value], tools: &[Value]) -> u64 {
 }
 
 pub fn usable_context_tokens(context_window: u32) -> u64 {
-    (context_window as u64).saturating_sub(COMPLETION_TOKEN_RESERVE)
+    u64::from(context_window).saturating_sub(COMPLETION_TOKEN_RESERVE)
 }
 
 pub fn compaction_trigger_tokens(context_window: u32) -> u64 {
@@ -355,7 +356,7 @@ pub(crate) fn parse_context_from_model_entry(entry: &Value) -> Option<u32> {
     }
     entry
         .get("metadata")
-        .and_then(|meta| parse_context_from_model_entry(meta))
+        .and_then(parse_context_from_model_entry)
 }
 
 fn json_number_as_u32(value: &Value) -> Option<u32> {
@@ -480,7 +481,7 @@ async fn request_history_summary(
             .and_then(Value::as_str)
             .unwrap_or("unknown");
         let body = message_text_for_summary(message);
-        source.push_str(&format!("\n[{role}]\n{body}\n"));
+        let _ = write!(source, "\n[{role}]\n{body}\n");
         if source.chars().count() > SUMMARY_SOURCE_MAX_CHARS {
             source.push_str("\n[... excerpt truncated for summarization ...]\n");
             break;

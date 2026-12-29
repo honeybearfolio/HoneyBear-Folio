@@ -1,12 +1,189 @@
 use crate::core::assets::create_asset_db;
 use crate::core::liabilities::create_liability_db;
 use crate::core::llm::{
-    create_conversation_db, delete_all_conversations_db, delete_conversation_db,
-    get_conversation_messages_db, get_conversations_db, rename_conversation_db,
-    save_message_db_for_test,
+    create_conversation_db, current_llm_settings, default_llm_url, delete_all_conversations_db,
+    delete_conversation_db, detect_llm_context_window_from_config, fetch_openai_models,
+    get_conversation_messages_db, get_conversations_db, merge_llm_settings, openai_api_url,
+    parse_openai_models, rename_conversation_db, save_message_db_for_test, validate_ollama_base_url,
+    validate_openai_base_url,
 };
 use crate::create_account_db;
 use crate::tests::common::setup_db;
+use crate::AppSettings;
+use httpmock::Method;
+use serde_json::json;
+
+#[test]
+fn test_current_llm_settings_includes_context_window_override() {
+    let settings = AppSettings {
+        llm_url: Some("http://localhost:11434/v1".to_string()),
+        llm_model: Some("qwen".to_string()),
+        llm_context_window: Some(16_384),
+        ..Default::default()
+    };
+    let config = current_llm_settings(&settings).unwrap();
+    assert_eq!(config.context_window, Some(16_384));
+}
+
+#[test]
+fn test_default_llm_url_points_at_local_ollama_v1() {
+    assert_eq!(default_llm_url(), "http://localhost:11434/v1");
+}
+
+#[test]
+fn test_validate_openai_base_url_rejects_bad_input() {
+    assert!(validate_openai_base_url("").is_err());
+    assert!(validate_openai_base_url("not-a-url").is_err());
+    assert!(validate_openai_base_url("ftp://localhost/v1").is_err());
+    assert!(validate_openai_base_url("http://localhost/v1?x=1").is_err());
+    let ok = validate_openai_base_url("  http://127.0.0.1:8080/v1/  ").unwrap();
+    assert_eq!(ok.as_str(), "http://127.0.0.1:8080/v1/");
+}
+
+#[test]
+fn test_validate_ollama_base_url_requires_server_root() {
+    assert!(validate_ollama_base_url("").is_err());
+    assert!(validate_ollama_base_url("http://localhost:11434/v1").is_err());
+    validate_ollama_base_url("http://localhost:11434").unwrap();
+}
+
+#[test]
+fn test_current_llm_settings_legacy_ollama_and_openai_paths() {
+    let ollama = AppSettings {
+        ollama_url: Some("http://localhost:11434".to_string()),
+        ollama_model: Some("llama3".to_string()),
+        ..Default::default()
+    };
+    let cfg = current_llm_settings(&ollama).unwrap();
+    assert_eq!(cfg.url, "http://localhost:11434/v1");
+    assert_eq!(cfg.model, "llama3");
+    assert!(cfg.api_key.is_none());
+
+    let openai_compat = AppSettings {
+        llm_provider: Some("openai-compatible".to_string()),
+        openai_compatible_url: Some("http://lmstudio:1234/v1".to_string()),
+        openai_compatible_model: Some("local".to_string()),
+        llm_api_key: Some("secret".to_string()),
+        ..Default::default()
+    };
+    let cfg2 = current_llm_settings(&openai_compat).unwrap();
+    assert_eq!(cfg2.url, "http://lmstudio:1234/v1");
+    assert_eq!(cfg2.model, "local");
+    assert_eq!(cfg2.api_key.as_deref(), Some("secret"));
+
+    let bad = AppSettings {
+        llm_provider: Some("azure".to_string()),
+        ..Default::default()
+    };
+    assert!(current_llm_settings(&bad).is_err());
+}
+
+#[test]
+fn test_openai_api_url_appends_endpoint_to_configured_path() {
+    let url = openai_api_url("http://localhost:11434/v1", "/models").unwrap();
+    assert_eq!(url, "http://localhost:11434/v1/models");
+    let nested =
+        openai_api_url("http://localhost:1234/v1/chat", "/completions").unwrap();
+    assert!(nested.ends_with("/v1/chat/completions"));
+}
+
+#[test]
+fn test_parse_openai_models_reads_data_array() {
+    let body = json!({
+        "data": [
+            { "id": "alpha" },
+            { "id": "beta" }
+        ]
+    });
+    let models = parse_openai_models(&body);
+    assert_eq!(models.len(), 2);
+    assert_eq!(models[0].name, "alpha");
+    assert!(parse_openai_models(&json!({})).is_empty());
+}
+
+#[test]
+fn test_merge_llm_settings_updates_context_and_api_key() {
+    let mut settings = AppSettings {
+        llm_url: Some("http://localhost:11434/v1".to_string()),
+        llm_model: Some("qwen".to_string()),
+        llm_context_window: Some(8192),
+        ..Default::default()
+    };
+    merge_llm_settings(
+        &mut settings,
+        None,
+        Some("other-model".to_string()),
+        Some("  bearer-key  ".to_string()),
+        Some(16_384),
+        None,
+    )
+    .unwrap();
+    assert_eq!(settings.llm_model.as_deref(), Some("other-model"));
+    assert_eq!(settings.llm_api_key.as_deref(), Some("bearer-key"));
+    assert_eq!(settings.llm_context_window, Some(16_384));
+
+    merge_llm_settings(&mut settings, None, None, Some("   ".to_string()), None, None).unwrap();
+    assert!(settings.llm_api_key.is_none());
+
+    merge_llm_settings(&mut settings, None, None, None, None, Some(true)).unwrap();
+    assert!(settings.llm_context_window.is_none());
+
+    let err = merge_llm_settings(&mut settings, None, None, None, Some(1024), None);
+    assert!(err.is_err());
+}
+
+#[tokio::test]
+async fn test_fetch_openai_models_success_and_errors() {
+    let server = httpmock::MockServer::start();
+    server.mock(|when, then| {
+        when.method(Method::GET)
+            .path("/v1/models")
+            .header("authorization", "Bearer test-key");
+        then.status(200).json_body(json!({
+            "data": [{ "id": "local-model" }]
+        }));
+    });
+
+    let base = format!("{}/v1", server.base_url());
+    let models = fetch_openai_models(&base, Some("test-key"))
+        .await
+        .unwrap();
+    assert_eq!(models[0].name, "local-model");
+
+    let bad = fetch_openai_models("http://127.0.0.1:9/v1", None).await;
+    assert!(bad.is_err());
+}
+
+#[tokio::test]
+async fn test_detect_llm_context_window_from_config() {
+    let server = httpmock::MockServer::start();
+    server.mock(|when, then| {
+        when.method(Method::GET).path("/v1/models");
+        then.status(200).json_body(json!({
+            "data": [{ "id": "m", "context_length": 12288 }]
+        }));
+    });
+
+    let base = format!("{}/v1", server.base_url());
+    let config = crate::core::llm::LlmSettings {
+        url: base,
+        model: "m".to_string(),
+        api_key: None,
+        context_window: Some(99_999),
+    };
+    let detected = detect_llm_context_window_from_config(&config).await.unwrap();
+    assert_eq!(detected, 12_288);
+
+    let empty_model = crate::core::llm::LlmSettings {
+        url: "http://localhost/v1".to_string(),
+        model: String::new(),
+        api_key: None,
+        context_window: None,
+    };
+    assert!(detect_llm_context_window_from_config(&empty_model)
+        .await
+        .is_err());
+}
 
 #[test]
 fn test_conversation_crud() {
