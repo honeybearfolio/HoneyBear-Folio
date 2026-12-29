@@ -10,6 +10,7 @@ import type {
   Liability,
   LiabilityValuation,
   LiabilityWithLatestValue,
+  ChatContextUsageSnapshot,
   ChatMessage,
   Conversation,
   DailyPrice,
@@ -452,7 +453,17 @@ export const rust = {
     url?: string;
     model?: string;
     apiKey?: string;
+    contextWindow?: number;
+    contextWindowAuto?: boolean;
   }): Promise<void> => callRust("set_llm_settings", args),
+
+  detect_llm_context_window: (): Promise<number> =>
+    callRust("detect_llm_context_window"),
+
+  get_chat_context_usage: (args: {
+    conversationId: string | number;
+  }): Promise<ChatContextUsageSnapshot> =>
+    callRust("get_chat_context_usage", args),
 
   list_ollama_models: (): Promise<OllamaModel[]> =>
     callRust("list_ollama_models"),

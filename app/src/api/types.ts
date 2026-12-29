@@ -203,6 +203,8 @@ export interface LlmSettings {
   url?: string;
   model?: string;
   api_key?: string | null;
+  /** Manual context override in tokens; omit for auto-detect from the server. */
+  context_window?: number | null;
 }
 
 export interface OllamaModel {
@@ -214,6 +216,14 @@ export interface Conversation {
   id: string;
   title?: string;
   created_at?: string;
+}
+
+export interface ChatContextUsageSnapshot {
+  prompt_tokens: number;
+  context_tokens: number;
+  free_tokens: number;
+  compaction_threshold_tokens: number;
+  percent_used: number;
 }
 
 export interface ChatMessage {

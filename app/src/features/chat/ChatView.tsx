@@ -34,6 +34,11 @@ import {
   type ChatMessage,
   type ChatMetrics,
 } from "./chat-message";
+import { ChatContextMeter } from "./chat-context-meter";
+import {
+  mapContextUsagePayload,
+  type ChatContextUsage,
+} from "./chat-context-usage";
 
 interface Conversation {
   id: string;
@@ -75,6 +80,9 @@ export default function ChatView() {
   const [models, setModels] = useState<OllamaModel[]>([]);
   const [currentModel, setCurrentModel] = useState("");
   const [llmUrl, setLlmUrl] = useState("");
+  const [contextUsageByConvo, setContextUsageByConvo] = useState<
+    Record<string, ChatContextUsage>
+  >({});
   const [thinkEnabled, setThinkEnabled] = useState(() => {
     try {
       return localStorage.getItem(STORAGE_KEYS.CHAT_THINK) === "true";
@@ -85,6 +93,50 @@ export default function ChatView() {
   const messagesContainerRef = useRef<HTMLDivElement>(null);
   const shouldAutoScrollRef = useRef(true);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const contextUsageRequestRef = useRef<string | null>(null);
+
+  const refreshContextUsage = useCallback(async (conversationId: string) => {
+    const parsedId = Number(conversationId);
+    if (!Number.isFinite(parsedId)) {
+      return;
+    }
+    contextUsageRequestRef.current = conversationId;
+    try {
+      const snapshot = await rust.get_chat_context_usage({
+        conversationId: parsedId,
+      });
+      if (contextUsageRequestRef.current !== conversationId) {
+        return;
+      }
+      const mapped = mapContextUsagePayload(snapshot);
+      setContextUsageByConvo((prev) => ({ ...prev, [conversationId]: mapped }));
+    } catch {
+      if (contextUsageRequestRef.current !== conversationId) {
+        return;
+      }
+      setContextUsageByConvo((prev) =>
+        Object.fromEntries(
+          Object.entries(prev).filter(([id]) => id !== conversationId),
+        ),
+      );
+    }
+  }, []);
+
+  const loadMessages = useCallback(
+    async (conversationId: string): Promise<ChatMessage[]> => {
+      try {
+        const msgs = (await rust.get_conversation_messages({
+          conversationId: conversationId,
+        })) as ChatMessage[];
+        setMessages(msgs);
+        void refreshContextUsage(conversationId);
+        return msgs;
+      } catch {
+        return [];
+      }
+    },
+    [refreshContextUsage],
+  );
 
   // Check if configured on mount and load models
   useEffect(() => {
@@ -175,6 +227,21 @@ export default function ChatView() {
       },
     ).then((u) => unlisteners.push(u));
 
+    void listen<{
+      conversation_id: string | number;
+      prompt_tokens: number;
+      context_tokens: number;
+      free_tokens: number;
+      percent_used: number;
+    }>("llm-context", (event) => {
+      const convoId = String(event.payload.conversation_id);
+      if (activeConvo && convoId === activeConvo.id) {
+        contextUsageRequestRef.current = convoId;
+        const mapped = mapContextUsagePayload(event.payload);
+        setContextUsageByConvo((prev) => ({ ...prev, [convoId]: mapped }));
+      }
+    }).then((u) => unlisteners.push(u));
+
     void listen<{ conversation_id: string; status: string }>(
       "llm-status",
       (event) => {
@@ -256,7 +323,7 @@ export default function ChatView() {
         u();
       });
     };
-  }, [configured, activeConvo]);
+  }, [configured, activeConvo, refreshContextUsage, loadMessages]);
 
   useEffect(() => {
     shouldAutoScrollRef.current = true;
@@ -276,18 +343,6 @@ export default function ChatView() {
       setConversations(list);
     } catch {
       // ignore
-    }
-  }
-
-  async function loadMessages(conversationId: string): Promise<ChatMessage[]> {
-    try {
-      const msgs = (await rust.get_conversation_messages({
-        conversationId: conversationId,
-      })) as ChatMessage[];
-      setMessages(msgs);
-      return msgs;
-    } catch {
-      return [];
     }
   }
 
@@ -404,6 +459,7 @@ export default function ChatView() {
 
     setStreaming(true);
     setStreamingSegments([{ thinking: "", content: "", toolCalls: [] }]);
+    void refreshContextUsage(convo.id);
 
     try {
       await rust.llm_chat({
@@ -424,7 +480,7 @@ export default function ChatView() {
         },
       ]);
     }
-  }, [input, streaming, activeConvo, thinkEnabled]);
+  }, [input, streaming, activeConvo, thinkEnabled, refreshContextUsage]);
 
   const handleStop = useCallback(async () => {
     if (!activeConvo) return;
@@ -437,7 +493,7 @@ export default function ChatView() {
       // ignore
     }
     void loadMessages(activeConvo.id);
-  }, [activeConvo]);
+  }, [activeConvo, loadMessages]);
 
   function handleKeyDown(e: React.KeyboardEvent) {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -753,6 +809,19 @@ export default function ChatView() {
 
           {/* Toolbar */}
           <div className="chat-toolbar">
+            <ChatContextMeter
+              key={activeConvo?.id ?? "no-conversation"}
+              usage={
+                activeConvo
+                  ? (contextUsageByConvo[activeConvo.id] ?? null)
+                  : null
+              }
+              busy={
+                streaming &&
+                (!activeConvo ||
+                  contextUsageByConvo[activeConvo.id] === undefined)
+              }
+            />
             {models.length > 0 && (
               <CustomSelect
                 value={currentModel}

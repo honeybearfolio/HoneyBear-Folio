@@ -10,6 +10,11 @@ use super::llm::{
     build_system_prompt, build_tool_definitions, clear_cancelled, current_llm_settings,
     get_conversation_messages_db, is_cancelled, openai_api_url, save_message_db,
 };
+use super::llm_context::{
+    compact_messages_if_needed, compaction_trigger_tokens, context_window_override,
+    estimate_prompt_tokens, estimate_token_count, measure_context_usage,
+    measure_context_usage_with_pending, resolve_context_window, ContextUsageSnapshot,
+};
 
 /// Payload emitted to the frontend for each streamed token.
 #[derive(Serialize, Clone)]
@@ -50,17 +55,6 @@ struct LlmDoneEvent {
     metrics: Option<LlmMetricsPayload>,
 }
 
-/// Roughly estimates the number of LLM tokens in `text` using the common
-/// English-language heuristic of ~4 characters per token. This is only used to
-/// surface an approximate "tokens/sec" metric in the UI, since not all
-/// OpenAI-compatible backends report exact usage counts while streaming.
-fn estimate_token_count(text: &str) -> u64 {
-    if text.is_empty() {
-        return 0;
-    }
-    ((text.chars().count() as f64) / 4.0).round().max(1.0) as u64
-}
-
 /// Payload emitted on error.
 #[derive(Serialize, Clone)]
 struct LlmErrorEvent {
@@ -82,6 +76,17 @@ struct LlmStatusEvent {
     status: String,
 }
 
+/// Estimated prompt context usage for the chat UI.
+#[derive(Serialize, Clone)]
+struct LlmContextEvent {
+    conversation_id: i64,
+    prompt_tokens: u64,
+    context_tokens: u64,
+    free_tokens: u64,
+    compaction_threshold_tokens: u64,
+    percent_used: f64,
+}
+
 #[derive(Default)]
 struct OpenAiToolCallDelta {
     id: Option<String>,
@@ -94,6 +99,117 @@ struct ToolInvocation {
     id: Option<String>,
     name: String,
     arguments: Value,
+}
+
+fn emit_context_usage(
+    app_handle: &AppHandle,
+    conversation_id: i64,
+    messages: &[Value],
+    tools: &[Value],
+    context_window: u32,
+    pending_assistant_text: Option<&str>,
+) {
+    let usage = match pending_assistant_text.filter(|text| !text.is_empty()) {
+        Some(pending) => {
+            measure_context_usage_with_pending(messages, tools, context_window, pending)
+        }
+        None => measure_context_usage(messages, tools, context_window),
+    };
+    let _ = app_handle.emit(
+        "llm-context",
+        LlmContextEvent {
+            conversation_id,
+            prompt_tokens: usage.prompt_tokens,
+            context_tokens: usage.context_tokens,
+            free_tokens: usage.free_tokens,
+            compaction_threshold_tokens: usage.compaction_threshold_tokens,
+            percent_used: usage.percent_used,
+        },
+    );
+}
+
+fn streaming_pending_text(content: &str, thinking: &str) -> String {
+    if content.is_empty() && thinking.is_empty() {
+        return String::new();
+    }
+    if thinking.is_empty() {
+        return content.to_string();
+    }
+    if content.is_empty() {
+        return thinking.to_string();
+    }
+    format!("{thinking}\n{content}")
+}
+
+struct StreamingContextThrottle<'a> {
+    content: &'a str,
+    thinking: &'a str,
+    last_emitted_pending_tokens: &'a mut u64,
+}
+
+fn maybe_emit_streaming_context_usage(
+    app_handle: &AppHandle,
+    conversation_id: i64,
+    messages: &[Value],
+    tools: &[Value],
+    context_window: u32,
+    stream: &mut StreamingContextThrottle<'_>,
+) {
+    let pending = streaming_pending_text(stream.content, stream.thinking);
+    let pending_tokens = estimate_token_count(&pending);
+    if *stream.last_emitted_pending_tokens == 0
+        || pending_tokens >= stream.last_emitted_pending_tokens.saturating_add(256)
+    {
+        emit_context_usage(
+            app_handle,
+            conversation_id,
+            messages,
+            tools,
+            context_window,
+            Some(&pending),
+        );
+        *stream.last_emitted_pending_tokens = pending_tokens;
+    }
+}
+
+fn build_prompt_messages(
+    db_path: &PathBuf,
+    conversation_id: i64,
+) -> Result<(Vec<Value>, Vec<Value>), String> {
+    let history = get_conversation_messages_db(db_path, conversation_id)?;
+    let system_prompt = build_system_prompt(db_path);
+    let tools = build_tool_definitions();
+    let mut messages: Vec<Value> = vec![json!({
+        "role": "system",
+        "content": system_prompt,
+    })];
+    messages.extend(build_history_messages(&history)?);
+    Ok((messages, tools))
+}
+
+/// Estimates how much of the model context window the conversation currently uses.
+#[tauri::command]
+pub async fn get_chat_context_usage(
+    app_handle: AppHandle,
+    conversation_id: i64,
+) -> Result<ContextUsageSnapshot, String> {
+    let settings = db_init::read_settings(&app_handle)?;
+    let config = current_llm_settings(&settings)?;
+    if config.model.is_empty() {
+        return Err("No LLM model configured.".to_string());
+    }
+    let db_path = db_init::get_db_path(&app_handle)?;
+    let (messages, tools) = build_prompt_messages(&db_path, conversation_id)?;
+    let client = reqwest::Client::new();
+    let context_window = resolve_context_window(
+        &client,
+        context_window_override(&settings),
+        &config.url,
+        config.api_key.as_deref(),
+        &config.model,
+    )
+    .await;
+    Ok(measure_context_usage(&messages, &tools, context_window))
 }
 
 /// Streams an LLM response from the configured backend for the given conversation.
@@ -133,14 +249,46 @@ pub async fn llm_chat(
                 None,
             )?;
 
-            let history = get_conversation_messages_db(&db_path, conversation_id)?;
-            let system_prompt = build_system_prompt(&db_path);
-            let tools = build_tool_definitions();
-            let mut messages: Vec<Value> = vec![json!({
-                "role": "system",
-                "content": system_prompt,
-            })];
-            messages.extend(build_history_messages(&history)?);
+            let (mut messages, tools) = build_prompt_messages(&db_path, conversation_id)?;
+
+            let client = reqwest::Client::new();
+            let context_window = resolve_context_window(
+                &client,
+                context_window_override(&settings),
+                &base_url,
+                api_key.as_deref(),
+                &model,
+            )
+            .await;
+            if estimate_prompt_tokens(&messages, &tools) > compaction_trigger_tokens(context_window)
+            {
+                let _ = app_handle.emit(
+                    "llm-status",
+                    LlmStatusEvent {
+                        conversation_id,
+                        status: "compacting_context".to_string(),
+                    },
+                );
+            }
+            let _ = compact_messages_if_needed(
+                &client,
+                &base_url,
+                api_key.as_deref(),
+                &model,
+                &mut messages,
+                &tools,
+                context_window,
+            )
+            .await?;
+
+            emit_context_usage(
+                &app_handle,
+                conversation_id,
+                &messages,
+                &tools,
+                context_window,
+                None,
+            );
 
             run_chat_loop(
                 &app_handle,
@@ -152,6 +300,7 @@ pub async fn llm_chat(
                 &mut messages,
                 &tools,
                 think,
+                context_window,
             )
             .await
         }
@@ -251,6 +400,7 @@ async fn run_chat_loop(
     messages: &mut Vec<Value>,
     tools: &[Value],
     think: bool,
+    context_window: u32,
 ) -> Result<(), String> {
     let client = reqwest::Client::new();
     let url = openai_api_url(base_url, "/chat/completions")?;
@@ -283,6 +433,35 @@ async fn run_chat_loop(
                     "thinking_tools".to_string()
                 },
             },
+        );
+
+        if estimate_prompt_tokens(messages, tools) > compaction_trigger_tokens(context_window) {
+            let _ = app_handle.emit(
+                "llm-status",
+                LlmStatusEvent {
+                    conversation_id,
+                    status: "compacting_context".to_string(),
+                },
+            );
+        }
+        let _ = compact_messages_if_needed(
+            &client,
+            base_url,
+            api_key,
+            model,
+            messages,
+            tools,
+            context_window,
+        )
+        .await?;
+
+        emit_context_usage(
+            app_handle,
+            conversation_id,
+            messages,
+            tools,
+            context_window,
+            None,
         );
 
         let mut body = json!({
@@ -318,6 +497,7 @@ async fn run_chat_loop(
         let mut buffer = String::new();
 
         let mut first_token = true;
+        let mut last_streaming_context_emit = 0_u64;
 
         let mut stream = resp;
         while let Some(chunk) = stream.chunk().await.map_err(|e| e.to_string())? {
@@ -342,6 +522,19 @@ async fn run_chat_loop(
                         },
                     );
                 }
+                let pending = streaming_pending_text(&full_content, &full_thinking);
+                emit_context_usage(
+                    app_handle,
+                    conversation_id,
+                    messages,
+                    tools,
+                    context_window,
+                    if pending.is_empty() {
+                        None
+                    } else {
+                        Some(&pending)
+                    },
+                );
                 let _ = app_handle.emit(
                     "llm-done",
                     LlmDoneEvent {
@@ -420,6 +613,20 @@ async fn run_chat_loop(
                             }
                         }
                     }
+                    if !full_thinking.is_empty() || !full_content.is_empty() {
+                        maybe_emit_streaming_context_usage(
+                            app_handle,
+                            conversation_id,
+                            messages,
+                            tools,
+                            context_window,
+                            &mut StreamingContextThrottle {
+                                content: &full_content,
+                                thinking: &full_thinking,
+                                last_emitted_pending_tokens: &mut last_streaming_context_emit,
+                            },
+                        );
+                    }
                 }
             }
         }
@@ -495,6 +702,14 @@ async fn run_chat_loop(
             }
             assistant_msg["tool_calls"] = stored_tool_calls;
             messages.push(assistant_msg);
+            emit_context_usage(
+                app_handle,
+                conversation_id,
+                messages,
+                tools,
+                context_window,
+                None,
+            );
 
             for tc in &tool_calls {
                 let tool_name = &tc.name;
@@ -536,6 +751,14 @@ async fn run_chat_loop(
                     tool_message["tool_call_id"] = json!(id);
                 }
                 messages.push(tool_message);
+                emit_context_usage(
+                    app_handle,
+                    conversation_id,
+                    messages,
+                    tools,
+                    context_window,
+                    None,
+                );
             }
 
             full_content = String::new();
@@ -571,6 +794,20 @@ async fn run_chat_loop(
         } else {
             None
         };
+
+        let pending = streaming_pending_text(&full_content, &full_thinking);
+        emit_context_usage(
+            app_handle,
+            conversation_id,
+            messages,
+            tools,
+            context_window,
+            if pending.is_empty() {
+                None
+            } else {
+                Some(&pending)
+            },
+        );
 
         let _ = app_handle.emit(
             "llm-done",

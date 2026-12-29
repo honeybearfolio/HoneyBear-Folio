@@ -53,6 +53,14 @@ function makeInvokeMock({
       return Promise.resolve([{ name: "llama3.2" }]);
     if (cmd === "get_conversations") return Promise.resolve(conversations);
     if (cmd === "get_conversation_messages") return Promise.resolve(messages);
+    if (cmd === "get_chat_context_usage")
+      return Promise.resolve({
+        prompt_tokens: 1000,
+        context_tokens: 8000,
+        free_tokens: 7000,
+        compaction_threshold_tokens: 6000,
+        percent_used: 12.5,
+      });
     if (cmd === "create_conversation")
       return Promise.resolve({ id: "conv-1", title: "New Chat" });
     if (cmd === "delete_conversation") return Promise.resolve(null);

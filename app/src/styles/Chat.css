@@ -557,6 +557,55 @@
   padding: 0 1.5rem 0.625rem;
 }
 
+.chat-context-ring {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  margin-right: 0.125rem;
+  cursor: default;
+}
+
+.chat-context-ring-svg {
+  display: block;
+}
+
+.chat-context-ring-track {
+  stroke: var(--color-slate-200, #e2e8f0);
+}
+
+.dark .chat-context-ring-track {
+  stroke: var(--color-slate-600, #475569);
+}
+
+.chat-context-ring-progress {
+  transition: stroke-dashoffset 0.25s ease;
+}
+
+.chat-context-ring-progress-normal {
+  stroke: var(--color-brand-500, #3b82f6);
+}
+
+.chat-context-ring-progress-warning {
+  stroke: var(--color-amber-500, #f59e0b);
+}
+
+.chat-context-ring-progress-critical {
+  stroke: var(--color-red-500, #ef4444);
+}
+
+.chat-context-ring-busy .chat-context-ring-svg {
+  animation: chat-context-ring-spin 1s linear infinite;
+}
+
+@keyframes chat-context-ring-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .chat-model-select {
   width: 14rem;
 }

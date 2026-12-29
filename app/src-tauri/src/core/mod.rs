@@ -8,6 +8,7 @@ pub mod io;
 pub mod liabilities;
 pub mod llm;
 pub mod llm_chat;
+pub mod llm_context;
 pub mod llm_tools;
 pub mod markets;
 pub mod migrations;
