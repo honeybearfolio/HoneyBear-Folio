@@ -34,11 +34,11 @@ import {
   type ChatMessage,
   type ChatMetrics,
 } from "./chat-message";
+import { ChatContextMeter } from "./chat-context-meter";
 import {
-  ChatContextMeter,
   mapContextUsagePayload,
   type ChatContextUsage,
-} from "./chat-context-meter";
+} from "./chat-context-usage";
 
 interface Conversation {
   id: string;
@@ -114,13 +114,29 @@ export default function ChatView() {
       if (contextUsageRequestRef.current !== conversationId) {
         return;
       }
-      setContextUsageByConvo((prev) => {
-        const next = { ...prev };
-        delete next[conversationId];
-        return next;
-      });
+      setContextUsageByConvo((prev) =>
+        Object.fromEntries(
+          Object.entries(prev).filter(([id]) => id !== conversationId),
+        ),
+      );
     }
   }, []);
+
+  const loadMessages = useCallback(
+    async (conversationId: string): Promise<ChatMessage[]> => {
+      try {
+        const msgs = (await rust.get_conversation_messages({
+          conversationId: conversationId,
+        })) as ChatMessage[];
+        setMessages(msgs);
+        void refreshContextUsage(conversationId);
+        return msgs;
+      } catch {
+        return [];
+      }
+    },
+    [refreshContextUsage],
+  );
 
   // Check if configured on mount and load models
   useEffect(() => {
@@ -307,7 +323,7 @@ export default function ChatView() {
         u();
       });
     };
-  }, [configured, activeConvo, refreshContextUsage]);
+  }, [configured, activeConvo, refreshContextUsage, loadMessages]);
 
   useEffect(() => {
     shouldAutoScrollRef.current = true;
@@ -327,19 +343,6 @@ export default function ChatView() {
       setConversations(list);
     } catch {
       // ignore
-    }
-  }
-
-  async function loadMessages(conversationId: string): Promise<ChatMessage[]> {
-    try {
-      const msgs = (await rust.get_conversation_messages({
-        conversationId: conversationId,
-      })) as ChatMessage[];
-      setMessages(msgs);
-      void refreshContextUsage(conversationId);
-      return msgs;
-    } catch {
-      return [];
     }
   }
 
@@ -477,7 +480,7 @@ export default function ChatView() {
         },
       ]);
     }
-  }, [input, streaming, activeConvo, thinkEnabled]);
+  }, [input, streaming, activeConvo, thinkEnabled, refreshContextUsage]);
 
   const handleStop = useCallback(async () => {
     if (!activeConvo) return;
@@ -490,7 +493,7 @@ export default function ChatView() {
       // ignore
     }
     void loadMessages(activeConvo.id);
-  }, [activeConvo]);
+  }, [activeConvo, loadMessages]);
 
   function handleKeyDown(e: React.KeyboardEvent) {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -809,11 +812,14 @@ export default function ChatView() {
             <ChatContextMeter
               key={activeConvo?.id ?? "no-conversation"}
               usage={
-                activeConvo ? (contextUsageByConvo[activeConvo.id] ?? null) : null
+                activeConvo
+                  ? (contextUsageByConvo[activeConvo.id] ?? null)
+                  : null
               }
               busy={
                 streaming &&
-                (!activeConvo || contextUsageByConvo[activeConvo.id] === undefined)
+                (!activeConvo ||
+                  contextUsageByConvo[activeConvo.id] === undefined)
               }
             />
             {models.length > 0 && (
