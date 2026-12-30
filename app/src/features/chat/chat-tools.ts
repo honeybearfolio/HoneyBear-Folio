@@ -1,6 +1,7 @@
 export const TOOL_DISPLAY_NAMES: Record<string, string> = {
   get_accounts: "accounts",
   get_transactions: "transactions",
+  summarize_transactions: "transaction summary",
   get_categories: "categories",
   get_payees: "payees",
   get_scheduled_transactions: "scheduled transactions",

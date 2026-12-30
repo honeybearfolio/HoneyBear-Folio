@@ -27,42 +27,6 @@ pub fn get_all_transactions_db(db_path: &Path) -> Result<Vec<Transaction>, Strin
     )
 }
 
-/// Queries active-account transactions for the chat tool.
-pub fn query_chat_transactions_db(
-    db_path: &Path,
-    account_id: Option<i64>,
-    category: Option<&str>,
-    payee: Option<&str>,
-    start_date: Option<&str>,
-    end_date: Option<&str>,
-    limit: i64,
-) -> Result<Vec<Transaction>, String> {
-    crate::db_locked!(db_path, {
-        let conn = crate::db_init::open_db(db_path)?;
-        let mut stmt = conn
-            .prepare(&format!(
-                "SELECT {TRANSACTION_COLUMNS}
-                 FROM transactions t
-                 WHERE t.account_id NOT IN (SELECT id FROM accounts WHERE archived = 1)
-                   AND (?1 IS NULL OR t.account_id = ?1)
-                   AND (?2 IS NULL OR rust_lower(t.category) = ?2)
-                   AND (?3 IS NULL OR INSTR(rust_lower(t.payee), ?3) > 0)
-                   AND (?4 IS NULL OR t.date >= ?4)
-                   AND (?5 IS NULL OR t.date <= ?5)
-                 ORDER BY t.date DESC, t.id DESC LIMIT ?6",
-            ))
-            .map_err(|e| e.to_string())?;
-        let rows = stmt
-            .query_map(
-                params![account_id, category, payee, start_date, end_date, limit],
-                read_transaction,
-            )
-            .map_err(|e| e.to_string())?;
-        rows.collect::<Result<Vec<_>, _>>()
-            .map_err(|e| e.to_string())
-    })
-}
-
 /// Computes per-ticker portfolio holdings using the same chronological average-cost
 /// accounting as the transaction-based calculation.
 pub fn get_portfolio_holdings_db(

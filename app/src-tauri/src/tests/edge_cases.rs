@@ -535,7 +535,9 @@ async fn test_execute_tool_transaction_filters() {
     )
     .await
     .unwrap();
-    assert_eq!(result.as_array().unwrap().len(), 1);
+    assert_eq!(result["transactions"].as_array().unwrap().len(), 1);
+    assert_eq!(result["match_count"], 2);
+    assert_eq!(result["truncated"], true);
 
     let none = execute_tool(
         &client,
@@ -545,7 +547,8 @@ async fn test_execute_tool_transaction_filters() {
     )
     .await
     .unwrap();
-    assert_eq!(*none.as_array().unwrap(), Vec::<Value>::new());
+    assert_eq!(none["transactions"], json!([]));
+    assert_eq!(none["match_count"], 0);
 
     let outside = execute_tool(
         &client,
@@ -555,7 +558,7 @@ async fn test_execute_tool_transaction_filters() {
     )
     .await
     .unwrap();
-    assert_eq!(*outside.as_array().unwrap(), Vec::<Value>::new());
+    assert_eq!(outside["transactions"], json!([]));
 
     for tool in ["get_accounts", "get_categories", "get_payees"] {
         assert!(execute_tool(&client, &db_path, tool, &json!({}))

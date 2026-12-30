@@ -330,7 +330,9 @@ async fn test_execute_tool_get_accounts_and_transactions() {
     )
     .await
     .unwrap();
-    assert_eq!(tool_txs.as_array().unwrap().len(), 1);
+    assert_eq!(tool_txs["transactions"].as_array().unwrap().len(), 1);
+    assert_eq!(tool_txs["match_count"], 1);
+    assert_eq!(tool_txs["truncated"], false);
 
     let cats =
         crate::core::llm_tools::execute_tool(&client, &db_path, "get_categories", &json!({}))
@@ -387,13 +389,24 @@ async fn test_chat_transaction_filters_preserve_order_and_unicode() {
         "start_date": "2024-01-01", "end_date": "2024-02-01", "limit": 1
     }))
     .await;
-    assert_eq!(result.as_array().unwrap().len(), 1);
-    assert_eq!(result[0]["id"], 3);
-    assert_eq!(query(json!({"limit": 0})).await, json!([]));
-    assert_eq!(query(json!({"category": ""})).await, json!([]));
-    assert_eq!(query(json!({"account_id": i64::MAX})).await, json!([]));
+    assert_eq!(result["transactions"].as_array().unwrap().len(), 1);
+    assert_eq!(result["transactions"][0]["id"], 3);
+    assert_eq!(result["match_count"], 3);
+    assert_eq!(result["truncated"], true);
+    assert_eq!(query(json!({"limit": 0})).await["transactions"], json!([]));
     assert_eq!(
-        query(json!({"payee": ""})).await.as_array().unwrap().len(),
+        query(json!({"category": ""})).await["transactions"],
+        json!([])
+    );
+    assert_eq!(
+        query(json!({"account_id": i64::MAX})).await["transactions"],
+        json!([])
+    );
+    assert_eq!(
+        query(json!({"payee": ""})).await["transactions"]
+            .as_array()
+            .unwrap()
+            .len(),
         4
     );
 
@@ -404,10 +417,13 @@ async fn test_chat_transaction_filters_preserve_order_and_unicode() {
     )
     .unwrap();
     assert_eq!(
-        query(json!({"category": "épicerie", "limit": 1})).await[0]["id"],
+        query(json!({"category": "épicerie", "limit": 1})).await["transactions"][0]["id"],
         3
     );
-    assert_eq!(query(json!({"category": "unmatched"})).await, json!([]));
+    assert_eq!(
+        query(json!({"category": "unmatched"})).await["transactions"],
+        json!([])
+    );
 }
 
 #[test]
@@ -524,6 +540,227 @@ async fn test_execute_tool_get_rules_and_scheduled() {
         sched.as_array().unwrap().as_slice(),
         &[] as &[serde_json::Value]
     );
+}
+
+fn cash_tx(
+    db_path: &std::path::PathBuf,
+    account_id: i32,
+    date: &str,
+    payee: &str,
+    category: &str,
+    amount: f64,
+) {
+    crate::create_transaction_db(
+        db_path,
+        crate::CreateTransactionArgs {
+            account_id,
+            date: date.to_string(),
+            payee: payee.to_string(),
+            notes: None,
+            category: Some(category.to_string()),
+            amount,
+            ticker: None,
+            shares: None,
+            price_per_share: None,
+            fee: None,
+            currency: None,
+        },
+    )
+    .unwrap();
+}
+
+#[tokio::test]
+async fn test_summarize_transactions_excludes_transfers_and_trades() {
+    let (_dir, db_path) = setup_db();
+    let checking =
+        crate::create_account_db(&db_path, "Checking".to_string(), 0.0, None, None).unwrap();
+    let savings =
+        crate::create_account_db(&db_path, "Savings".to_string(), 0.0, None, None).unwrap();
+    cash_tx(
+        &db_path,
+        checking.id,
+        "2024-01-10",
+        "Employer",
+        "Salary",
+        1000.0,
+    );
+    cash_tx(&db_path, checking.id, "2024-01-12", "Market", "Food", -40.0);
+    cash_tx(
+        &db_path,
+        checking.id,
+        "2024-01-15",
+        "Savings",
+        "Transfer",
+        -200.0,
+    );
+    crate::create_investment_transaction_db(
+        &db_path,
+        crate::CreateInvestmentTransactionArgs {
+            account_id: checking.id,
+            date: "2024-01-20".to_string(),
+            ticker: "AAPL".to_string(),
+            shares: 2.0,
+            price_per_share: 10.0,
+            fee: 0.0,
+            is_buy: true,
+            currency: None,
+            payee: None,
+            notes: None,
+            category: None,
+        },
+    )
+    .unwrap();
+    let _ = savings;
+
+    let client = reqwest::Client::new();
+    let summary = crate::core::llm_tools::execute_tool(
+        &client,
+        &db_path,
+        "summarize_transactions",
+        &json!({
+            "start_date": "2024-01-01",
+            "end_date": "2024-01-31",
+            "target_currency": "USD"
+        }),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(summary["transaction_count"], 2);
+    assert_eq!(summary["income"], 1000.0);
+    assert_eq!(summary["expenses"], 40.0);
+    assert_eq!(summary["net"], 960.0);
+    assert_eq!(summary["excluded"]["transfers"], 2);
+    assert_eq!(summary["excluded"]["trades"], 1);
+
+    let grouped = crate::core::llm_tools::execute_tool(
+        &client,
+        &db_path,
+        "summarize_transactions",
+        &json!({
+            "start_date": "2024-01-01",
+            "end_date": "2024-01-31",
+            "group_by": "category",
+            "flow": "expense"
+        }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(grouped["groups"].as_array().unwrap().len(), 1);
+    assert_eq!(grouped["groups"][0]["key"], "Food");
+    assert_eq!(grouped["groups"][0]["expenses"], 40.0);
+
+    let transfers = crate::core::llm_tools::execute_tool(
+        &client,
+        &db_path,
+        "summarize_transactions",
+        &json!({ "kind": "transfer" }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(transfers["transaction_count"], 2);
+    assert_eq!(transfers["excluded"]["transfers"], 0);
+}
+
+#[tokio::test]
+async fn test_summarize_transactions_converts_fx_and_groups_by_month() {
+    let (_dir, db_path) = setup_db();
+    let euro = crate::create_account_db(
+        &db_path,
+        "Euro".to_string(),
+        0.0,
+        Some("EUR".to_string()),
+        None,
+    )
+    .unwrap();
+    cash_tx(&db_path, euro.id, "2024-01-10", "Employer", "Salary", 10.0);
+    cash_tx(&db_path, euro.id, "2024-02-10", "Market", "Food", -4.0);
+    let conn = Connection::open(&db_path).unwrap();
+    conn.execute(
+        "INSERT INTO daily_stock_prices (ticker, date, price) VALUES ('EURUSD=X', '2024-01-01', 2.0)",
+        [],
+    )
+    .unwrap();
+    drop(conn);
+
+    let client = reqwest::Client::new();
+    let summary = crate::core::llm_tools::execute_tool(
+        &client,
+        &db_path,
+        "summarize_transactions",
+        &json!({
+            "target_currency": "USD",
+            "group_by": "month"
+        }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(summary["income"], 20.0);
+    assert_eq!(summary["expenses"], 8.0);
+    let groups = summary["groups"].as_array().unwrap();
+    assert_eq!(groups.len(), 2);
+    assert_eq!(groups[0]["key"], "2024-01");
+    assert_eq!(groups[0]["income"], 20.0);
+    assert_eq!(groups[1]["key"], "2024-02");
+    assert_eq!(groups[1]["expenses"], 8.0);
+}
+
+#[tokio::test]
+async fn test_get_transactions_kind_sort_and_limit_clamp() {
+    let (_dir, db_path) = setup_db();
+    let account = crate::create_account_db(&db_path, "Main".to_string(), 0.0, None, None).unwrap();
+    cash_tx(&db_path, account.id, "2024-01-01", "Small", "Food", -5.0);
+    cash_tx(&db_path, account.id, "2024-01-02", "Large", "Food", -50.0);
+    cash_tx(
+        &db_path,
+        account.id,
+        "2024-01-03",
+        "Savings",
+        "Transfer",
+        -20.0,
+    );
+
+    let client = reqwest::Client::new();
+    let largest = crate::core::llm_tools::execute_tool(
+        &client,
+        &db_path,
+        "get_transactions",
+        &json!({ "sort": "amount", "limit": 1 }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(largest["transactions"][0]["payee"], "Large");
+    assert_eq!(largest["match_count"], 3);
+
+    let transfers = crate::core::llm_tools::execute_tool(
+        &client,
+        &db_path,
+        "get_transactions",
+        &json!({ "kind": "transfer" }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(transfers["match_count"], 1);
+    assert_eq!(transfers["transactions"][0]["kind"], "transfer");
+
+    let clamped = crate::core::llm_tools::execute_tool(
+        &client,
+        &db_path,
+        "get_transactions",
+        &json!({ "limit": 500 }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(clamped["limit"], 100);
+
+    let bad_kind = crate::core::llm_tools::execute_tool(
+        &client,
+        &db_path,
+        "get_transactions",
+        &json!({ "kind": "dividend" }),
+    )
+    .await;
+    assert!(bad_kind.unwrap_err().contains("kind must be"));
 }
 
 mod async_tools;

@@ -282,6 +282,54 @@ fn test_build_system_prompt_includes_accounts_and_assets() {
     assert!(prompt.contains("real_estate"));
     assert!(prompt.contains("Mortgage"));
     assert!(prompt.contains("mortgage"));
+    assert!(prompt.contains("Today is"));
+    assert!(prompt.contains(&chrono::Utc::now().date_naive().to_string()));
+    assert!(prompt.contains("summarize_transactions"));
+    assert!(prompt.contains("Posted transactions on active accounts run from"));
+}
+
+#[test]
+fn test_build_system_prompt_includes_transaction_date_bounds() {
+    let (_dir, db_path) = setup_db();
+    let account = create_account_db(&db_path, "Checking".to_string(), 0.0, None, None).unwrap();
+    crate::create_transaction_db(
+        &db_path,
+        crate::CreateTransactionArgs {
+            account_id: account.id,
+            date: "2024-03-04".to_string(),
+            payee: "Shop".to_string(),
+            notes: None,
+            category: Some("Food".to_string()),
+            amount: -12.0,
+            ticker: None,
+            shares: None,
+            price_per_share: None,
+            fee: None,
+            currency: None,
+        },
+    )
+    .unwrap();
+    crate::create_transaction_db(
+        &db_path,
+        crate::CreateTransactionArgs {
+            account_id: account.id,
+            date: "2024-06-07".to_string(),
+            payee: "Employer".to_string(),
+            notes: None,
+            category: Some("Salary".to_string()),
+            amount: 50.0,
+            ticker: None,
+            shares: None,
+            price_per_share: None,
+            fee: None,
+            currency: None,
+        },
+    )
+    .unwrap();
+
+    let prompt = crate::core::llm::build_system_prompt_for_test(&db_path);
+    assert!(prompt
+        .contains("Posted transactions on active accounts run from 2024-03-04 to 2024-06-07."));
 }
 
 #[test]
@@ -302,6 +350,7 @@ fn test_build_tool_definitions_has_core_tools() {
     assert!(names.contains(&"get_assets".to_string()));
     assert!(names.contains(&"get_goals".to_string()));
     assert!(names.contains(&"get_liabilities".to_string()));
+    assert!(names.contains(&"summarize_transactions".to_string()));
 
     let description = |name: &str| -> String {
         tools
@@ -314,9 +363,14 @@ fn test_build_tool_definitions_has_core_tools() {
     };
     let transactions = description("get_transactions");
     assert!(transactions.contains("100"));
-    assert!(transactions.contains("newest"));
+    assert!(transactions.contains("truncated"));
     assert!(transactions.contains("no offset"));
+    assert!(transactions.contains("summarize_transactions"));
     assert!(transactions.contains("get_portfolio_holdings"));
+    let summary = description("summarize_transactions");
+    assert!(summary.contains("every matching"));
+    assert!(summary.contains("group_by"));
+    assert!(summary.contains("transfers"));
     let limit = &tools
         .iter()
         .find(|tool| tool["function"]["name"] == "get_transactions")
