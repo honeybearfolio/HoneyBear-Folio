@@ -15,6 +15,9 @@ use super::llm_context::{
     estimate_prompt_tokens, estimate_token_count, measure_context_usage,
     measure_context_usage_with_pending, resolve_context_window, ContextUsageSnapshot,
 };
+use super::llm_loop_guard::{
+    ExecutedToolCall, LoopGuardDecision, ToolLoopGuard, BUDGET_ABORT_MESSAGE, LOOP_ABORT_MESSAGE,
+};
 
 /// Payload emitted to the frontend for each streamed token.
 #[derive(Serialize, Clone)]
@@ -408,8 +411,11 @@ async fn run_chat_loop(
     let overall_start = Instant::now();
     let mut total_completion_tokens: u64 = 0;
     let mut total_generation_time = Duration::ZERO;
+    let mut loop_guard = ToolLoopGuard::new();
+    let mut round = 0_usize;
 
-    for round in 0..10 {
+    loop {
+        round = round.saturating_add(1);
         if is_cancelled(conversation_id) {
             clear_cancelled(conversation_id);
             let _ = app_handle.emit(
@@ -427,7 +433,7 @@ async fn run_chat_loop(
             "llm-status",
             LlmStatusEvent {
                 conversation_id,
-                status: if round == 0 {
+                status: if round == 1 {
                     "thinking".to_string()
                 } else {
                     "thinking_tools".to_string()
@@ -711,6 +717,7 @@ async fn run_chat_loop(
                 None,
             );
 
+            let mut executed_calls = Vec::with_capacity(tool_calls.len());
             for tc in &tool_calls {
                 let tool_name = &tc.name;
                 let _ = app_handle.emit(
@@ -745,12 +752,17 @@ async fn run_chat_loop(
 
                 let mut tool_message = json!({
                     "role": "tool",
-                    "content": result,
+                    "content": result.clone(),
                 });
                 if let Some(id) = &tc.id {
                     tool_message["tool_call_id"] = json!(id);
                 }
                 messages.push(tool_message);
+                executed_calls.push(ExecutedToolCall {
+                    name: tool_name.clone(),
+                    arguments: tc.arguments.clone(),
+                    result,
+                });
                 emit_context_usage(
                     app_handle,
                     conversation_id,
@@ -759,6 +771,22 @@ async fn run_chat_loop(
                     context_window,
                     None,
                 );
+            }
+
+            match loop_guard.record_round(&executed_calls) {
+                LoopGuardDecision::Continue => {}
+                LoopGuardDecision::Nudge { reminder } => {
+                    messages.push(json!({
+                        "role": "system",
+                        "content": reminder,
+                    }));
+                }
+                LoopGuardDecision::AbortLoop => {
+                    return Err(LOOP_ABORT_MESSAGE.to_string());
+                }
+                LoopGuardDecision::AbortBudget => {
+                    return Err(BUDGET_ABORT_MESSAGE.to_string());
+                }
             }
 
             full_content = String::new();
@@ -824,8 +852,6 @@ async fn run_chat_loop(
 
         return Ok(());
     }
-
-    Err("Too many tool call rounds — aborting to prevent infinite loop.".to_string())
 }
 
 fn emit_chat_content(
