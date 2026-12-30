@@ -186,7 +186,8 @@ async fn test_execute_tool_transaction_filters_and_limit() {
     )
     .await
     .unwrap();
-    let arr = filtered.as_array().unwrap();
+    let arr = filtered["transactions"].as_array().unwrap();
     assert_eq!(arr.len(), 1);
     assert_eq!(arr[0]["payee"], "Gamma");
+    assert_eq!(filtered["truncated"], true);
 }

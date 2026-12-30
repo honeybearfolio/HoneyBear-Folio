@@ -573,7 +573,7 @@ pub(crate) fn build_tool_definitions() -> Vec<Value> {
             "type": "function",
             "function": {
                 "name": "get_transactions",
-                "description": "Read posted transactions (money that already happened), newest first by date then id. Returns at most `limit` rows; when `limit` is omitted the maximum is 100. There is no offset, cursor, or page argument. A result as long as the limit is only the newest slice and can omit older matches — it is not the full ledger and must not be summed into total income, spending, holdings, or net worth. To look further back, call again with a tighter filter or an earlier end_date (the day before the oldest date already returned). Archived accounts are excluded. amount < 0 is money out (expense, transfer out, or buy); amount > 0 is money in. kind is regular, transfer, buy, or sell. Investment rows may include ticker, shares, price_per_share, and fee; current positions come from get_portfolio_holdings, upcoming bills from get_scheduled_transactions. Call get_categories or get_payees first if you need an exact category or payee string.",
+                "description": "List individual posted transactions for inspection. Returns an envelope: transactions, returned, match_count, truncated, and limit. At most `limit` rows; when `limit` is omitted the maximum is 100. There is no offset, cursor, or page argument. If truncated is true, the page is only a slice and can omit other matches — do not sum it into total income, spending, holdings, or net worth. For totals, averages, category or payee breakdowns, and trends, call summarize_transactions instead. To look further back, call again with a tighter filter or an earlier end_date (the day before the oldest date already returned). Archived accounts are excluded. amount < 0 is money out (expense, transfer out, or buy); amount > 0 is money in. kind is regular, transfer, buy, or sell. Investment rows may include ticker, shares, price_per_share, and fee; current positions come from get_portfolio_holdings, upcoming bills from get_scheduled_transactions. Call get_categories or get_payees first if you need an exact category or payee string.",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -587,7 +587,11 @@ pub(crate) fn build_tool_definitions() -> Vec<Value> {
                         },
                         "payee": {
                             "type": "string",
-                            "description": "Case-insensitive substring of the payee name, not an exact match. Empty string matches nothing."
+                            "description": "Case-insensitive substring of the payee name, not an exact match. Empty string matches every payee."
+                        },
+                        "kind": {
+                            "type": "string",
+                            "description": "Only this ledger kind: regular, transfer, buy, or sell."
                         },
                         "start_date": {
                             "type": "string",
@@ -597,9 +601,74 @@ pub(crate) fn build_tool_definitions() -> Vec<Value> {
                             "type": "string",
                             "description": "Include transactions on or before this date (YYYY-MM-DD). Inclusive. Set this earlier to page backward; there is no offset."
                         },
+                        "sort": {
+                            "type": "string",
+                            "description": "date (default, newest first) or amount (largest absolute amount first). Use amount to inspect the biggest charges; do not use it to page history."
+                        },
                         "limit": {
                             "type": "integer",
-                            "description": "How many of the newest matches to return. Omit to use the maximum of 100. Not a page number. Do not raise this to dump the whole history; narrow the dates or other filters and call again."
+                            "description": "How many matches to return. Omit to use the maximum of 100. Values above 100 are clamped to 100. Not a page number. Do not raise this to dump the whole history; use summarize_transactions for totals, or narrow the dates and call again."
+                        }
+                    },
+                    "required": []
+                }
+            }
+        }),
+        json!({
+            "type": "function",
+            "function": {
+                "name": "summarize_transactions",
+                "description": "Compute cash-flow totals from every matching posted transaction, not from a 100-row page. Returns transaction_count, income, expenses, and net in target_currency. By default transfers and buys/sells are excluded, matching the dashboard income and expense charts; set include_transfers or include_trades to count them. Use group_by for a breakdown by category, payee, account, month, day, or kind. This is the tool for spending, income, averages, and trends. Use get_transactions only to inspect individual rows. Archived accounts are excluded. Amounts are converted with stored daily FX rates, then custom rates.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "account_id": {
+                            "type": "integer",
+                            "description": "Only this account id, from get_accounts. Omit to include every active account."
+                        },
+                        "category": {
+                            "type": "string",
+                            "description": "Exact category match, case-insensitive. Use a value from get_categories."
+                        },
+                        "payee": {
+                            "type": "string",
+                            "description": "Case-insensitive substring of the payee name, not an exact match."
+                        },
+                        "kind": {
+                            "type": "string",
+                            "description": "Only this ledger kind: regular, transfer, buy, or sell. Filtering to transfer, buy, or sell includes those rows even when include_transfers or include_trades is false."
+                        },
+                        "start_date": {
+                            "type": "string",
+                            "description": "Include transactions on or after this date (YYYY-MM-DD). Inclusive."
+                        },
+                        "end_date": {
+                            "type": "string",
+                            "description": "Include transactions on or before this date (YYYY-MM-DD). Inclusive."
+                        },
+                        "flow": {
+                            "type": "string",
+                            "description": "all (default), income (money in), or expense (money out)."
+                        },
+                        "group_by": {
+                            "type": "string",
+                            "description": "Optional breakdown: category, payee, account, month, day, or kind. Omit for totals only."
+                        },
+                        "target_currency": {
+                            "type": "string",
+                            "description": "Currency for converted totals (default USD)."
+                        },
+                        "include_transfers": {
+                            "type": "boolean",
+                            "description": "Count transfers in the totals. Default false."
+                        },
+                        "include_trades": {
+                            "type": "boolean",
+                            "description": "Count buys and sells in the totals. Default false."
+                        },
+                        "limit": {
+                            "type": "integer",
+                            "description": "When group_by is set, how many groups to return, largest first. Omit for 50. Maximum 100. Totals still cover every matching row."
                         }
                     },
                     "required": []
@@ -828,6 +897,7 @@ pub(crate) fn build_tool_definitions() -> Vec<Value> {
 // ── System Prompt ───────────────────────────────────────────────────
 
 pub(crate) fn build_system_prompt(db_path: &PathBuf) -> String {
+    let today = Utc::now().date_naive().to_string();
     let mut context_parts = vec![
         "You are a helpful financial assistant for HoneyBear Folio, a personal finance app.".to_string(),
         "You can query the user's financial data using the available tools.".to_string(),
@@ -836,9 +906,20 @@ pub(crate) fn build_system_prompt(db_path: &PathBuf) -> String {
         "You can only read data — you cannot modify accounts, transactions, or settings.".to_string(),
         "When presenting monetary amounts, format them nicely and include the currency.".to_string(),
         "If the user asks about something you cannot determine from the available tools, let them know.".to_string(),
+        format!("Today is {today}."),
         "Use get_net_worth for total wealth; use get_assets / get_asset_valuations for physical assets; use get_liabilities / get_liability_valuations for debts; use get_portfolio_holdings for investments. Use get_goals for savings goals and the accounts or investments linked to them. get_goals returns stored targets and links, not live progress.".to_string(),
-        "get_transactions returns at most 100 rows when limit is omitted, newest first, and has no page or offset. A full page is not the complete history: narrow the date range and call it again to look further back. Do not add up that page and call it total income, spending, holdings, or net worth. get_categories, get_payees, get_scheduled_transactions, get_accounts, get_assets, get_liabilities, get_goals, get_portfolio_holdings, and get_net_worth are complete results, not 100-row samples.".to_string(),
+        "Use summarize_transactions for totals, averages, category or payee breakdowns, and trends over a date range. Use get_transactions only to list or inspect individual rows. get_transactions returns at most 100 rows when limit is omitted, and has no page or offset. If truncated is true, that page is not the complete history: narrow the date range and call it again to look further back. Do not add up that page and call it total income, spending, holdings, or net worth. summarize_transactions, get_categories, get_payees, get_scheduled_transactions, get_accounts, get_assets, get_liabilities, get_goals, get_portfolio_holdings, and get_net_worth compute from the full matching data, not from a 100-row sample.".to_string(),
     ];
+
+    if let Ok(bounds) = crate::transactions::get_transaction_date_bounds_db(db_path) {
+        match (bounds.min_date, bounds.max_date) {
+            (Some(min_date), Some(max_date)) => context_parts.push(format!(
+                "Posted transactions on active accounts run from {min_date} to {max_date}."
+            )),
+            _ => context_parts
+                .push("There are no posted transactions on active accounts yet.".to_string()),
+        }
+    }
 
     // Add account context so the LLM knows what accounts exist
     if let Ok(accounts) = crate::accounts::get_accounts_db(db_path) {

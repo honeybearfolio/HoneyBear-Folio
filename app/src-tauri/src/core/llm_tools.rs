@@ -7,7 +7,7 @@ use crate::models::YahooQuote;
 use rusqlite::Connection;
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 const YAHOO_BASE_URL: &str = "https://query1.finance.yahoo.com";
 
@@ -18,6 +18,135 @@ pub fn parse_target_currency(arguments: &Value) -> String {
         .filter(|s| !s.is_empty())
         .unwrap_or("USD")
         .to_string()
+}
+
+fn optional_lower_str(arguments: &Value, key: &str) -> Option<String> {
+    arguments
+        .get(key)
+        .and_then(|v| v.as_str())
+        .map(str::to_lowercase)
+}
+
+fn optional_str(arguments: &Value, key: &str) -> Option<String> {
+    arguments
+        .get(key)
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(ToOwned::to_owned)
+}
+
+fn optional_bool(arguments: &Value, key: &str, default: bool) -> bool {
+    arguments
+        .get(key)
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(default)
+}
+
+fn parse_chat_filter(
+    arguments: &Value,
+) -> Result<crate::transactions::ChatTransactionFilter, String> {
+    Ok(crate::transactions::ChatTransactionFilter {
+        account_id: arguments
+            .get("account_id")
+            .and_then(serde_json::Value::as_i64),
+        category: optional_lower_str(arguments, "category"),
+        payee: optional_lower_str(arguments, "payee"),
+        start_date: optional_str(arguments, "start_date"),
+        end_date: optional_str(arguments, "end_date"),
+        kind: crate::transactions::parse_chat_kind(arguments.get("kind").and_then(|v| v.as_str()))?,
+    })
+}
+
+fn parse_chat_sort(arguments: &Value) -> Result<crate::transactions::ChatTransactionSort, String> {
+    match arguments
+        .get("sort")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_ascii_lowercase)
+        .as_deref()
+    {
+        None | Some("date" | "newest") => Ok(crate::transactions::ChatTransactionSort::Newest),
+        Some("amount" | "largest") => Ok(crate::transactions::ChatTransactionSort::LargestAbs),
+        Some(other) => Err(format!("sort must be date or amount, got {other}")),
+    }
+}
+
+fn parse_summary_flow(arguments: &Value) -> Result<crate::transactions::ChatSummaryFlow, String> {
+    match arguments
+        .get("flow")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_ascii_lowercase)
+        .as_deref()
+    {
+        None | Some("all") => Ok(crate::transactions::ChatSummaryFlow::All),
+        Some("income") => Ok(crate::transactions::ChatSummaryFlow::Income),
+        Some("expense" | "expenses") => Ok(crate::transactions::ChatSummaryFlow::Expense),
+        Some(other) => Err(format!("flow must be all, income, or expense, got {other}")),
+    }
+}
+
+fn parse_summary_group_by(
+    arguments: &Value,
+) -> Result<Option<crate::transactions::ChatSummaryGroupBy>, String> {
+    match arguments
+        .get("group_by")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_ascii_lowercase)
+        .as_deref()
+    {
+        None | Some("none") => Ok(None),
+        Some("category") => Ok(Some(crate::transactions::ChatSummaryGroupBy::Category)),
+        Some("payee") => Ok(Some(crate::transactions::ChatSummaryGroupBy::Payee)),
+        Some("account") => Ok(Some(crate::transactions::ChatSummaryGroupBy::Account)),
+        Some("month") => Ok(Some(crate::transactions::ChatSummaryGroupBy::Month)),
+        Some("day") => Ok(Some(crate::transactions::ChatSummaryGroupBy::Day)),
+        Some("kind") => Ok(Some(crate::transactions::ChatSummaryGroupBy::Kind)),
+        Some(other) => Err(format!(
+            "group_by must be none, category, payee, account, month, day, or kind, got {other}"
+        )),
+    }
+}
+
+fn tool_get_transactions(db_path: &Path, arguments: &Value) -> Result<Value, String> {
+    let limit = arguments
+        .get("limit")
+        .and_then(serde_json::Value::as_i64)
+        .unwrap_or(crate::transactions::CHAT_TRANSACTION_LIMIT_MAX);
+    let page = crate::transactions::query_chat_transactions_db(
+        db_path,
+        &crate::transactions::ChatTransactionQuery {
+            filter: parse_chat_filter(arguments)?,
+            sort: parse_chat_sort(arguments)?,
+            limit: crate::transactions::clamp_chat_transaction_limit(limit),
+        },
+    )?;
+    serde_json::to_value(&page).map_err(|e| e.to_string())
+}
+
+fn tool_summarize_transactions(db_path: &Path, arguments: &Value) -> Result<Value, String> {
+    let group_limit = arguments
+        .get("limit")
+        .and_then(serde_json::Value::as_i64)
+        .unwrap_or(crate::transactions::CHAT_SUMMARY_GROUP_LIMIT_DEFAULT);
+    let summary = crate::transactions::summarize_chat_transactions_db(
+        db_path,
+        &crate::transactions::ChatSummaryQuery {
+            filter: parse_chat_filter(arguments)?,
+            flow: parse_summary_flow(arguments)?,
+            group_by: parse_summary_group_by(arguments)?,
+            target_currency: parse_target_currency(arguments),
+            include_transfers: optional_bool(arguments, "include_transfers", false),
+            include_trades: optional_bool(arguments, "include_trades", false),
+            group_limit: crate::transactions::clamp_chat_summary_group_limit(group_limit),
+        },
+    )?;
+    serde_json::to_value(&summary).map_err(|e| e.to_string())
 }
 
 pub fn tool_get_assets(db_path: &PathBuf, arguments: &Value) -> Result<Value, String> {
@@ -273,37 +402,8 @@ pub async fn execute_tool(
             let accounts = crate::accounts::get_accounts_db(db_path)?;
             serde_json::to_value(&accounts).map_err(|e| e.to_string())
         }
-        "get_transactions" => {
-            let account_id = arguments
-                .get("account_id")
-                .and_then(serde_json::Value::as_i64);
-            let category = arguments
-                .get("category")
-                .and_then(|v| v.as_str())
-                .map(str::to_lowercase);
-            let payee = arguments
-                .get("payee")
-                .and_then(|v| v.as_str())
-                .map(str::to_lowercase);
-            let start_date = arguments.get("start_date").and_then(|v| v.as_str());
-            let end_date = arguments.get("end_date").and_then(|v| v.as_str());
-            let limit = arguments
-                .get("limit")
-                .and_then(serde_json::Value::as_u64)
-                .unwrap_or(100);
-            let limit = i64::try_from(limit).unwrap_or(i64::MAX);
-            let filtered = crate::transactions::query_chat_transactions_db(
-                db_path,
-                account_id,
-                category.as_deref(),
-                payee.as_deref(),
-                start_date,
-                end_date,
-                limit,
-            )?;
-
-            serde_json::to_value(&filtered).map_err(|e| e.to_string())
-        }
+        "get_transactions" => tool_get_transactions(db_path, arguments),
+        "summarize_transactions" => tool_summarize_transactions(db_path, arguments),
         "get_categories" => {
             let cats = crate::transactions::get_categories_db(db_path)?;
             serde_json::to_value(&cats).map_err(|e| e.to_string())

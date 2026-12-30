@@ -1,4 +1,5 @@
 mod args;
+mod chat;
 mod create;
 mod delete;
 mod investment;
@@ -10,6 +11,12 @@ pub use args::{
     CreateInvestmentTransactionArgs, CreateTransactionArgs, TransactionDateBounds,
     TransactionListQuery, UpdateInvestmentTransactionArgs, UpdateTransactionArgs,
 };
+pub use chat::{
+    clamp_chat_summary_group_limit, clamp_chat_transaction_limit, parse_chat_kind,
+    query_chat_transactions_db, summarize_chat_transactions_db, ChatSummaryFlow,
+    ChatSummaryGroupBy, ChatSummaryQuery, ChatTransactionFilter, ChatTransactionQuery,
+    ChatTransactionSort, CHAT_SUMMARY_GROUP_LIMIT_DEFAULT, CHAT_TRANSACTION_LIMIT_MAX,
+};
 pub use create::create_transaction_db;
 pub use delete::delete_transaction_db;
 pub use investment::{create_investment_transaction_db, update_investment_transaction_db};
@@ -17,7 +24,7 @@ pub(crate) use ledger::adjust_account_currency_total;
 pub use query::{
     get_account_holdings_db, get_all_transactions_db, get_categories_db, get_payees_db,
     get_portfolio_holdings_db, get_transaction_date_bounds_db, get_transaction_tickers_db,
-    get_transactions_db, query_chat_transactions_db, query_transactions_db,
+    get_transactions_db, query_transactions_db,
 };
 pub(crate) use query::{read_transaction, TRANSACTION_COLUMNS};
 pub use update::update_transaction_db;
