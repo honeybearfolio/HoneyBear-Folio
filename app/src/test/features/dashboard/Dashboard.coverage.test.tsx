@@ -228,7 +228,11 @@ describe("Dashboard coverage", () => {
       if (cmd === "get_dashboard_chart_series")
         return Promise.resolve(sampleSeries);
       if (cmd === "get_all_transactions")
-        return Promise.resolve(sampleTransactions);
+        return Promise.resolve([
+          // The budget only counts the current month, so date the spend today.
+          { ...sampleTransactions[0], date: recentDate(0) },
+          sampleTransactions[1],
+        ]);
       if (cmd === "get_goals") {
         return Promise.resolve([
           {
