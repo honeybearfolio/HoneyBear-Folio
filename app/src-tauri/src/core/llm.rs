@@ -888,6 +888,23 @@ pub(crate) fn build_tool_definitions() -> Vec<Value> {
                 }
             }
         }),
+        json!({
+            "type": "function",
+            "function": {
+                "name": "calculate",
+                "description": "Evaluate an arithmetic expression with exact decimal arithmetic. Use it for any sum, difference, product, quotient, percentage, or power you need to get exactly right, instead of computing in your head. Supports + - * / ^, parentheses, and postfix % (50% means 0.5). ^ takes an integer exponent. Results are rounded to 18 decimal places when a division does not terminate. Pass numbers as plain decimals without thousands separators, e.g. 1234.56 not 1,234.56.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "expression": {
+                            "type": "string",
+                            "description": "The arithmetic expression, e.g. \"(1234.56 - 200) * 12.5%\"."
+                        }
+                    },
+                    "required": ["expression"]
+                }
+            }
+        }),
     ]
 }
 
@@ -907,6 +924,7 @@ pub(crate) fn build_system_prompt(db_path: &PathBuf) -> String {
         "When presenting monetary amounts, format them nicely and include the currency.".to_string(),
         "If the user asks about something you cannot determine from the available tools, let them know.".to_string(),
         format!("Today is {today}."),
+        "Use calculate for any arithmetic on amounts (totals, differences, percentages, projections) instead of computing it yourself.".to_string(),
         "Use get_net_worth for total wealth; use get_assets / get_asset_valuations for physical assets; use get_liabilities / get_liability_valuations for debts; use get_portfolio_holdings for investments. Use get_goals for savings goals and the accounts or investments linked to them. get_goals returns stored targets and links, not live progress.".to_string(),
         "Use summarize_transactions for totals, averages, category or payee breakdowns, and trends over a date range. Use get_transactions only to list or inspect individual rows. get_transactions returns at most 100 rows when limit is omitted, and has no page or offset. If truncated is true, that page is not the complete history: narrow the date range and call it again to look further back. Do not add up that page and call it total income, spending, holdings, or net worth. summarize_transactions, get_categories, get_payees, get_scheduled_transactions, get_accounts, get_assets, get_liabilities, get_goals, get_portfolio_holdings, and get_net_worth compute from the full matching data, not from a 100-row sample.".to_string(),
     ];

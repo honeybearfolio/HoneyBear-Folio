@@ -16,4 +16,5 @@ export const TOOL_DISPLAY_NAMES: Record<string, string> = {
   get_total_liabilities_value: "total liabilities value",
   get_portfolio_holdings: "portfolio holdings",
   get_net_worth: "net worth",
+  calculate: "calculation",
 };
