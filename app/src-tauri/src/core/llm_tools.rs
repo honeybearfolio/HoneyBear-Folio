@@ -10,6 +10,9 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 const YAHOO_BASE_URL: &str = "https://query1.finance.yahoo.com";
+const MAX_CHAT_CHART_POINTS: usize = 24;
+const MAX_CHAT_CHART_LABEL_CHARS: usize = 80;
+const MAX_CHAT_CHART_TITLE_CHARS: usize = 120;
 
 pub fn parse_target_currency(arguments: &Value) -> String {
     arguments
@@ -147,6 +150,94 @@ fn tool_summarize_transactions(db_path: &Path, arguments: &Value) -> Result<Valu
         },
     )?;
     serde_json::to_value(&summary).map_err(|e| e.to_string())
+}
+
+fn tool_generate_chart(arguments: &Value) -> Result<Value, String> {
+    let chart_type = arguments
+        .get("chart_type")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "chart_type must be pie, bar, or line".to_string())?;
+    if !matches!(chart_type, "pie" | "bar" | "line") {
+        return Err("chart_type must be pie, bar, or line".to_string());
+    }
+
+    if let Some(title) = arguments.get("title") {
+        let title = title
+            .as_str()
+            .ok_or_else(|| "title must be a string".to_string())?;
+        if title.chars().count() > MAX_CHAT_CHART_TITLE_CHARS {
+            return Err(format!(
+                "title must be at most {MAX_CHAT_CHART_TITLE_CHARS} characters"
+            ));
+        }
+    }
+
+    let data = arguments
+        .get("data")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "data must be an array".to_string())?;
+    if data.is_empty() || data.len() > MAX_CHAT_CHART_POINTS {
+        return Err(format!(
+            "data must contain between 1 and {MAX_CHAT_CHART_POINTS} points"
+        ));
+    }
+
+    let mut pie_total = 0.0;
+    for (index, point) in data.iter().enumerate() {
+        match chart_type {
+            "pie" => {
+                let label = point
+                    .get("label")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| format!("data[{index}].label must be a string"))?;
+                if label.trim().is_empty() || label.chars().count() > MAX_CHAT_CHART_LABEL_CHARS {
+                    return Err(format!(
+                        "data[{index}].label must contain 1-{MAX_CHAT_CHART_LABEL_CHARS} characters"
+                    ));
+                }
+
+                let value = point
+                    .get("value")
+                    .and_then(Value::as_f64)
+                    .filter(|value| value.is_finite())
+                    .ok_or_else(|| format!("data[{index}].value must be a finite number"))?;
+                if value < 0.0 {
+                    return Err(format!(
+                        "data[{index}].value cannot be negative for a pie chart"
+                    ));
+                }
+                pie_total += value;
+            }
+            "bar" | "line" => {
+                let x = point
+                    .get("x")
+                    .ok_or_else(|| format!("data[{index}].x must be a string or number"))?;
+                let valid_x = if let Some(value) = x.as_str() {
+                    !value.trim().is_empty() && value.chars().count() <= MAX_CHAT_CHART_LABEL_CHARS
+                } else {
+                    x.as_f64().is_some_and(|value| value.is_finite())
+                };
+                if !valid_x {
+                    return Err(format!(
+                        "data[{index}].x must be a non-empty string or finite number of at most {MAX_CHAT_CHART_LABEL_CHARS} characters"
+                    ));
+                }
+
+                point
+                    .get("y")
+                    .and_then(Value::as_f64)
+                    .filter(|value| value.is_finite())
+                    .ok_or_else(|| format!("data[{index}].y must be a finite number"))?;
+            }
+            _ => unreachable!("chart_type is checked above"),
+        }
+    }
+
+    if chart_type == "pie" && (!pie_total.is_finite() || pie_total <= 0.0) {
+        return Err("pie chart values must have a positive total".to_string());
+    }
+
+    Ok(json!({ "status": "chart_ready" }))
 }
 
 pub fn tool_get_assets(db_path: &PathBuf, arguments: &Value) -> Result<Value, String> {
@@ -443,6 +534,7 @@ pub async fn execute_tool(
         "get_portfolio_holdings" => tool_get_portfolio_holdings(client, db_path, arguments).await,
         "get_net_worth" => tool_get_net_worth(client, db_path, arguments).await,
         "calculate" => tool_calculate(arguments),
+        "generate_chart" => tool_generate_chart(arguments),
         _ => Err(format!("Unknown tool: {tool_name}")),
     }
 }

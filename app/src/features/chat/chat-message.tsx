@@ -12,6 +12,8 @@ import {
 import { copyText, useContextMenu } from "../../components/ui/ContextMenu";
 import { usePrivacyStore } from "../../stores/privacy";
 import { MarkdownContent } from "./chat-markdown";
+import { ChatChart } from "./chat-chart";
+import type { ChatChartSpec } from "./chat-chart-utils";
 import { TOOL_DISPLAY_NAMES } from "./chat-tools";
 
 interface ReasoningBlockProps {
@@ -128,12 +130,14 @@ function formatChatMetrics(
 interface MessageBubbleProps {
   message: ChatMessage;
   toolCalls?: string[];
+  charts?: ChatChartSpec[];
   metrics?: ChatMetrics;
 }
 
 export function MessageBubble({
   message,
   toolCalls,
+  charts,
   metrics,
 }: MessageBubbleProps) {
   const { t } = useTranslation();
@@ -246,6 +250,13 @@ export function MessageBubble({
               <MarkdownContent content={message.content} />
             </div>
           ) : null}
+          {charts?.map((chart, index) => (
+            <ChatChart
+              key={index}
+              chart={chart}
+              fallbackTitle={t("chat.generated_chart")}
+            />
+          ))}
         </div>
       </div>
       {!isUser && metrics && (

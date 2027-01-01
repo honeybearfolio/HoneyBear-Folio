@@ -905,6 +905,55 @@ pub(crate) fn build_tool_definitions() -> Vec<Value> {
                 }
             }
         }),
+        json!({
+            "type": "function",
+            "function": {
+                "name": "generate_chart",
+                "description": "Render a chart in the chat for data you have already retrieved from the user's financial tools. Never invent, estimate, or alter values for a chart. Use chart_type pie with data items {label, value}, or bar/line with data items {x, y}; x may be a category, number, or date string such as YYYY-MM-DD. Limit charts to 24 points. A pie chart requires non-negative values with a positive total.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "chart_type": {
+                            "type": "string",
+                            "enum": ["pie", "bar", "line"],
+                            "description": "pie for proportions, bar for category comparisons, or line for ordered trends."
+                        },
+                        "title": {
+                            "type": "string",
+                            "description": "Optional concise chart title (up to 120 characters)."
+                        },
+                        "data": {
+                            "type": "array",
+                            "description": "1-24 points. For pie, each item has label (string) and value (number). For bar or line, each item has x (string, date, or number) and y (number).",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "label": {
+                                        "type": "string",
+                                        "description": "Pie slice label."
+                                    },
+                                    "value": {
+                                        "type": "number",
+                                        "description": "Pie slice value."
+                                    },
+                                    "x": {
+                                        "type": ["string", "number"],
+                                        "description": "Bar/line category, date, or numeric x value."
+                                    },
+                                    "y": {
+                                        "type": "number",
+                                        "description": "Bar/line numeric y value."
+                                    }
+                                },
+                                "additionalProperties": false
+                            }
+                        }
+                    },
+                    "required": ["chart_type", "data"],
+                    "additionalProperties": false
+                }
+            }
+        }),
     ]
 }
 
@@ -927,6 +976,7 @@ pub(crate) fn build_system_prompt(db_path: &PathBuf) -> String {
         "Use calculate for any arithmetic on amounts (totals, differences, percentages, projections) instead of computing it yourself.".to_string(),
         "Use get_net_worth for total wealth; use get_assets / get_asset_valuations for physical assets; use get_liabilities / get_liability_valuations for debts; use get_portfolio_holdings for investments. Use get_goals for savings goals and the accounts or investments linked to them. get_goals returns stored targets and links, not live progress.".to_string(),
         "Use summarize_transactions for totals, averages, category or payee breakdowns, and trends over a date range. Use get_transactions only to list or inspect individual rows. get_transactions returns at most 100 rows when limit is omitted, and has no page or offset. If truncated is true, that page is not the complete history: narrow the date range and call it again to look further back. Do not add up that page and call it total income, spending, holdings, or net worth. summarize_transactions, get_categories, get_payees, get_scheduled_transactions, get_accounts, get_assets, get_liabilities, get_goals, get_portfolio_holdings, and get_net_worth compute from the full matching data, not from a 100-row sample.".to_string(),
+        "When a user asks for a chart, retrieve the relevant data first, then use generate_chart with values taken directly from tool results. Never fabricate or change chart values.".to_string(),
     ];
 
     if let Ok(bounds) = crate::transactions::get_transaction_date_bounds_db(db_path) {

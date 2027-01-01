@@ -34,6 +34,12 @@ import {
   type ChatMessage,
   type ChatMetrics,
 } from "./chat-message";
+import { ChatChart } from "./chat-chart";
+import {
+  getSuccessfulChartsByMessageId,
+  parseChatChartSpec,
+  type ChatChartSpec,
+} from "./chat-chart-utils";
 import { ChatContextMeter } from "./chat-context-meter";
 import {
   mapContextUsagePayload,
@@ -55,6 +61,7 @@ interface StreamingSegment {
   thinking: string;
   content: string;
   toolCalls?: string[];
+  charts?: ChatChartSpec[];
 }
 
 export default function ChatView() {
@@ -179,9 +186,8 @@ export default function ChatView() {
           segments = [
             ...segments.slice(0, -1),
             {
-              thinking: last.thinking,
+              ...last,
               content: last.content + event.payload.token,
-              ...(last.toolCalls ? { toolCalls: last.toolCalls } : {}),
             },
           ];
           setStreamingSegments([...segments]);
@@ -198,9 +204,8 @@ export default function ChatView() {
           segments = [
             ...segments.slice(0, -1),
             {
+              ...last,
               thinking: last.thinking + event.payload.token,
-              content: last.content,
-              ...(last.toolCalls ? { toolCalls: last.toolCalls } : {}),
             },
           ];
           setStreamingSegments([...segments]);
@@ -217,10 +222,25 @@ export default function ChatView() {
           segments = [
             ...segments.slice(0, -1),
             {
-              thinking: last.thinking,
-              content: last.content,
+              ...last,
               toolCalls: [...(last.toolCalls || []), event.payload.tool_name],
             },
+          ];
+          setStreamingSegments([...segments]);
+        }
+      },
+    ).then((u) => unlisteners.push(u));
+
+    void listen<{ conversation_id: string; chart: unknown }>(
+      "llm-chart",
+      (event) => {
+        if (activeConvo && event.payload.conversation_id === activeConvo.id) {
+          const chart = parseChatChartSpec(event.payload.chart);
+          const last = segments[segments.length - 1];
+          if (!chart || !last) return;
+          segments = [
+            ...segments.slice(0, -1),
+            { ...last, charts: [...(last.charts || []), chart] },
           ];
           setStreamingSegments([...segments]);
         }
@@ -560,6 +580,7 @@ export default function ChatView() {
       }
     }
   });
+  const chartsByMessageId = getSuccessfulChartsByMessageId(messages);
 
   return (
     <div className="chat-container">
@@ -707,6 +728,9 @@ export default function ChatView() {
                   {...(msg.id !== undefined && toolCallsMap[msg.id]
                     ? { toolCalls: toolCallsMap[msg.id] }
                     : {})}
+                  {...(msg.id !== undefined
+                    ? { charts: chartsByMessageId.get(msg.id) ?? [] }
+                    : {})}
                   {...(msg.id !== undefined && metricsByMessageId[msg.id]
                     ? { metrics: metricsByMessageId[msg.id] }
                     : {})}
@@ -757,6 +781,13 @@ export default function ChatView() {
                             ))}
                           </div>
                         )}
+                        {seg.charts?.map((chart, j) => (
+                          <ChatChart
+                            key={j}
+                            chart={chart}
+                            fallbackTitle={t("chat.generated_chart")}
+                          />
+                        ))}
                       </div>
                     );
                   })}

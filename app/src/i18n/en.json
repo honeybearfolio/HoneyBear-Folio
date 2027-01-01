@@ -151,6 +151,7 @@
   "chat.think_tooltip": "Enable extended thinking for more thorough responses",
   "chat.reasoning": "Reasoning",
   "chat.tool_call": "Queried {tool}",
+  "chat.generated_chart": "Generated chart",
   "chat.welcome": "Ask me anything about your finances. I can look up accounts, transactions, spending summaries, tracked assets, portfolio, and net worth.",
   "chat.copy_code": "Copy",
   "chat.copied": "Copied",

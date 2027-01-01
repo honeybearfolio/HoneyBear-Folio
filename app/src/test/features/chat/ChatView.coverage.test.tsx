@@ -28,6 +28,22 @@ vi.mock("react-markdown", () => ({
 
 vi.mock("remark-gfm", () => ({ default: () => {} }));
 
+vi.mock("react-chartjs-2", () => ({
+  Doughnut: () => <div data-testid="pie-chart" />,
+  Bar: () => <div data-testid="bar-chart" />,
+  Line: () => <div data-testid="line-chart" />,
+}));
+
+vi.mock("../../../hooks/useChartColors", () => ({
+  default: () => ({
+    text: "#333",
+    grid: "#ddd",
+    primary: "#f90",
+    line: "#f90",
+    piePalette: ["#f90", "#09f"],
+  }),
+}));
+
 vi.mock("../../../components/ui/CustomSelect", () => ({
   default: ({
     onChange,
@@ -334,6 +350,58 @@ describe("ChatView coverage", () => {
     });
   });
 
+  it("renders a chart event while the assistant is still streaming", async () => {
+    vi.mocked(invoke).mockImplementation((cmd: string) => {
+      if (cmd === "get_llm_settings") {
+        return Promise.resolve({
+          model: "llama3.2",
+          url: "http://localhost:11434/v1",
+        });
+      }
+      if (cmd === "list_llm_models")
+        return Promise.resolve([{ name: "llama3.2" }]);
+      if (cmd === "get_conversations")
+        return Promise.resolve([{ id: "c1", title: "Streaming Chart Chat" }]);
+      if (cmd === "get_conversation_messages") return Promise.resolve([]);
+      if (cmd === "llm_chat") return new Promise(() => {});
+      return Promise.resolve(null);
+    });
+
+    render(<ChatView />);
+    await waitFor(() => screen.getByText("Streaming Chart Chat"));
+    fireEvent.click(screen.getByText("Streaming Chart Chat"));
+
+    const textarea = screen.getByRole("textbox");
+    fireEvent.change(textarea, { target: { value: "Show my spending chart" } });
+    fireEvent.keyDown(textarea, { key: "Enter", shiftKey: false });
+
+    await waitFor(() => {
+      expect(eventHandlers.has("llm-chart")).toBe(true);
+    });
+
+    act(() => {
+      eventHandlers.get("llm-status")!({
+        payload: { conversation_id: "c1", status: "thinking_tools" },
+      });
+      eventHandlers.get("llm-tool-call")!({
+        payload: { conversation_id: "c1", tool_name: "generate_chart" },
+      });
+      eventHandlers.get("llm-chart")!({
+        payload: {
+          conversation_id: "c1",
+          chart: {
+            chart_type: "pie",
+            title: "Instant chart",
+            data: [{ label: "Food", value: 100 }],
+          },
+        },
+      });
+    });
+
+    expect(await screen.findByText("Instant chart")).toBeInTheDocument();
+    expect(screen.getByTestId("pie-chart")).toBeInTheDocument();
+  });
+
   it("stops an in-progress stream via the stop button", async () => {
     vi.mocked(invoke).mockImplementation((cmd: string) => {
       if (cmd === "get_llm_settings") {
@@ -397,6 +465,53 @@ describe("ChatView coverage", () => {
       expect(screen.getByText("Queried net worth")).toBeInTheDocument();
       expect(screen.getByText("Here is your net worth.")).toBeInTheDocument();
     });
+  });
+
+  it("renders a chart after its chart tool call succeeds", async () => {
+    vi.mocked(invoke).mockImplementation(
+      makeInvokeMock({
+        configured: true,
+        conversations: [{ id: "c1", title: "Chart Chat" }],
+        messages: [
+          {
+            id: 11,
+            role: "assistant",
+            content: "Here is your spending breakdown.",
+            tool_calls: JSON.stringify([
+              {
+                id: "call-chart",
+                function: {
+                  name: "generate_chart",
+                  arguments: JSON.stringify({
+                    chart_type: "pie",
+                    title: "Spending by category",
+                    data: [
+                      { label: "Food", value: 125 },
+                      { label: "Rent", value: 900 },
+                    ],
+                  }),
+                },
+              },
+            ]),
+            conversation_id: "c1",
+          },
+          {
+            id: 12,
+            role: "tool",
+            tool_call_id: "call-chart",
+            content: JSON.stringify({ status: "chart_ready" }),
+            conversation_id: "c1",
+          },
+        ],
+      }),
+    );
+
+    render(<ChatView />);
+    await waitFor(() => screen.getByText("Chart Chat"));
+    fireEvent.click(screen.getByText("Chart Chat"));
+
+    expect(await screen.findByText("Spending by category")).toBeInTheDocument();
+    expect(screen.getByTestId("pie-chart")).toBeInTheDocument();
   });
 
   it("expands assistant reasoning when the toggle is clicked", async () => {
