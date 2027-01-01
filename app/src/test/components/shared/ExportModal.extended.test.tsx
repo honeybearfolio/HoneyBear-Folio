@@ -217,15 +217,21 @@ describe("ExportModal extended", () => {
   });
 
   it("shows annual year selector for PDF annual range", () => {
-    render(<ExportModal {...defaultProps} />);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 10, 8));
+    try {
+      render(<ExportModal {...defaultProps} />);
 
-    fireEvent.click(screen.getByText("PDF Report"));
-    fireEvent.change(screen.getByTestId("custom-select-ytd"), {
-      target: { value: "annual" },
-    });
+      fireEvent.click(screen.getByText("PDF Report"));
+      fireEvent.change(screen.getByTestId("custom-select-ytd"), {
+        target: { value: "annual" },
+      });
 
-    expect(screen.getByText("Select Year")).toBeInTheDocument();
-    expect(screen.getByTestId("custom-select-2026")).toBeInTheDocument();
+      expect(screen.getByText("Select Year")).toBeInTheDocument();
+      expect(screen.getByTestId("custom-select-2026")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("shows month selector for PDF monthly range", () => {

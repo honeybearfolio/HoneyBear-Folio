@@ -337,6 +337,15 @@ pub fn compute_net_worth_snapshot_with_quotes(
     }))
 }
 
+pub fn tool_calculate(arguments: &Value) -> Result<Value, String> {
+    let expression = arguments
+        .get("expression")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| "missing required argument: expression".to_string())?;
+    let result = crate::core::calculator::evaluate(expression)?;
+    Ok(json!({ "expression": expression, "result": result }))
+}
+
 pub async fn tool_get_net_worth(
     client: &reqwest::Client,
     db_path: &PathBuf,
@@ -433,6 +442,7 @@ pub async fn execute_tool(
         "get_total_liabilities_value" => tool_get_total_liabilities_value(db_path, arguments),
         "get_portfolio_holdings" => tool_get_portfolio_holdings(client, db_path, arguments).await,
         "get_net_worth" => tool_get_net_worth(client, db_path, arguments).await,
+        "calculate" => tool_calculate(arguments),
         _ => Err(format!("Unknown tool: {tool_name}")),
     }
 }

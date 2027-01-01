@@ -33,6 +33,8 @@ pub mod liabilities;
 
 pub mod llm_tools;
 
+pub mod calculator;
+
 pub mod io;
 
 pub mod llm;
