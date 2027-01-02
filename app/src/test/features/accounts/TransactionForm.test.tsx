@@ -109,7 +109,7 @@ vi.mock("../../../features/accounts/transaction-fields", () => ({
       }}
     />
   ),
-  InvestmentFields: () => <div data-testid="investment-fields">Investment</div>,
+  InvestmentFields: () => <td data-testid="investment-fields">Investment</td>,
 }));
 
 function createDefaultProps() {
@@ -191,11 +191,22 @@ describe("TransactionForm", () => {
   });
 
   it("renders new transaction heading and cash fields", () => {
-    render(<TransactionForm {...createDefaultProps()} />);
+    render(
+      <table>
+        <tbody>
+          <TransactionForm {...createDefaultProps()} />
+        </tbody>
+      </table>,
+    );
 
     expect(screen.getByText("New Transaction")).toBeInTheDocument();
     expect(screen.getByTestId("payee-field")).toBeInTheDocument();
     expect(screen.getByTestId("category-field")).toBeInTheDocument();
+    const formRow = screen.getByTestId("payee-field").closest("tr");
+    expect(screen.getByTestId("date-field").closest("tr")).toBe(formRow);
+    expect(screen.getByTestId("category-field").closest("tr")).toBe(formRow);
+    expect(screen.getByTestId("notes-field").closest("tr")).toBe(formRow);
+    expect(screen.getByTestId("amount-field").closest("tr")).toBe(formRow);
     expect(
       screen.getByRole("button", { name: /save transaction/i }),
     ).toBeInTheDocument();
@@ -204,7 +215,13 @@ describe("TransactionForm", () => {
   it("switches to investment fields when investment type is selected", async () => {
     const user = userEvent.setup();
     const props = createDefaultProps();
-    render(<TransactionForm {...props} />);
+    render(
+      <table>
+        <tbody>
+          <TransactionForm {...props} />
+        </tbody>
+      </table>,
+    );
 
     await user.click(screen.getByRole("button", { name: /investment/i }));
 
@@ -213,10 +230,14 @@ describe("TransactionForm", () => {
 
   it("shows investment fields when transaction type is investment", () => {
     render(
-      <TransactionForm
-        {...createDefaultProps()}
-        transactionType="investment"
-      />,
+      <table>
+        <tbody>
+          <TransactionForm
+            {...createDefaultProps()}
+            transactionType="investment"
+          />
+        </tbody>
+      </table>,
     );
 
     expect(screen.getByTestId("investment-fields")).toBeInTheDocument();
@@ -234,7 +255,13 @@ describe("TransactionForm", () => {
       currency: "USD",
     };
 
-    render(<TransactionForm {...props} />);
+    render(
+      <table>
+        <tbody>
+          <TransactionForm {...props} />
+        </tbody>
+      </table>,
+    );
 
     const select = screen.getByTestId("account-select");
     await user.selectOptions(select, "acc2");
@@ -246,7 +273,13 @@ describe("TransactionForm", () => {
 
   it("submits the form via handleAddTransaction", () => {
     const props = createDefaultProps();
-    render(<TransactionForm {...props} />);
+    render(
+      <table>
+        <tbody>
+          <TransactionForm {...props} />
+        </tbody>
+      </table>,
+    );
 
     fireEvent.click(screen.getByRole("button", { name: /save transaction/i }));
 
