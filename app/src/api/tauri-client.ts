@@ -31,6 +31,7 @@ import type {
   RuleRecord,
   ScheduleRecord,
   Session,
+  SessionBackup,
   StockQuote,
   TickerSuggestion,
   Transaction,
@@ -278,6 +279,21 @@ export const rust = {
 
   rename_session: (args: { path: string; newName: string }): Promise<void> =>
     callRust("rename_session", args),
+
+  get_session_backups: (args: {
+    databasePath: string;
+  }): Promise<SessionBackup[]> => callRust("get_session_backups", args),
+
+  get_backup_retention: (): Promise<number> => callRust("get_backup_retention"),
+
+  set_backup_retention: (args: { retention: number }): Promise<void> =>
+    callRust("set_backup_retention", args),
+
+  restore_session_backup: (args: {
+    databasePath: string;
+    backupPath: string;
+  }): Promise<Session> =>
+    dropLedgerAfter(callRust("restore_session_backup", args)),
 
   // ---------------------------------------------------------------------------
   // Transactions

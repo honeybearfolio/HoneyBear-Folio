@@ -15,15 +15,15 @@
 
 mod core;
 pub use crate::core::{
-    accounts, assets, calculations, dashboard, db_init, goals, io, liabilities, llm, llm_chat,
-    markets, migrations, models, money, pdf, preferences, rules, scheduled, session, transactions,
-    utils,
+    accounts, assets, backups, calculations, dashboard, db_init, goals, io, liabilities, llm,
+    llm_chat, markets, migrations, models, money, pdf, preferences, rules, scheduled, session,
+    transactions, utils,
 };
 
 pub use crate::models::{
-    Account, AppSettings, DailyPrice, RecentDb, Rule, ScheduledOccurrence, ScheduledTransaction,
-    Transaction, TransactionKind, YahooChartResponse, YahooQuote, YahooSearchQuote,
-    YahooSearchResponse,
+    Account, AppSettings, DailyPrice, DatabaseBackup, RecentDb, Rule, ScheduledOccurrence,
+    ScheduledTransaction, Transaction, TransactionKind, YahooChartResponse, YahooQuote,
+    YahooSearchQuote, YahooSearchResponse,
 };
 
 // Re-export utility helpers used by tests
@@ -102,7 +102,7 @@ pub(crate) use crate::tests::test_helpers::{
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
@@ -215,6 +215,10 @@ pub fn run() {
             session::open_session,
             session::remove_recent_session,
             session::rename_session,
+            backups::get_session_backups,
+            backups::get_backup_retention,
+            backups::restore_session_backup,
+            backups::set_backup_retention,
             preferences::get_portfolio_preferences,
             preferences::set_portfolio_preference,
             llm::get_llm_settings,
@@ -258,8 +262,25 @@ pub fn run() {
             liabilities::delete_liability_valuation,
             liabilities::get_total_liabilities_value,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application");
+
+    app.run(|app_handle, event| {
+        if matches!(event, tauri::RunEvent::ExitRequested { .. }) {
+            if let Err(error) = backups::create_backup_for_active_session(app_handle) {
+                eprintln!("Automatic database backup failed: {error}");
+                use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
+                app_handle
+                    .dialog()
+                    .message(format!(
+                        "Automatic database backup failed. The app will close without a new backup.\n\n{error}"
+                    ))
+                    .title("Database backup failed")
+                    .kind(MessageDialogKind::Error)
+                    .blocking_show();
+            }
+        }
+    });
 }
 
 #[cfg(test)]

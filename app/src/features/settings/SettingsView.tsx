@@ -62,6 +62,7 @@ export default function SettingsView({
   const confirm = useConfirm();
   const { showToast } = useToast();
   const { resetAll: resetTagColors } = useTagColors();
+  const [backupRetention, setBackupRetention] = useState(10);
   const [fontSize, setFontSize] = useState(() => {
     try {
       const v = localStorage.getItem(STORAGE_KEYS.FONT_SIZE);
@@ -93,6 +94,41 @@ export default function SettingsView({
       }
     })();
   }, []);
+
+  useEffect(() => {
+    void rust
+      .get_backup_retention()
+      .then(setBackupRetention)
+      .catch((error: unknown) => {
+        handleAsyncError({
+          context: "Failed to load backup retention setting",
+          error,
+          userMessage: t("error.operation_failed"),
+          toast: (message) => {
+            showToast(message, { type: "error" });
+          },
+        });
+      });
+  }, [showToast, t]);
+
+  async function handleBackupRetentionChange(retention: number) {
+    const previousRetention = backupRetention;
+    setBackupRetention(retention);
+    try {
+      await rust.set_backup_retention({ retention });
+    } catch (error: unknown) {
+      setBackupRetention(previousRetention);
+      handleAsyncError({
+        context: "Failed to save backup retention setting",
+        error,
+        userMessage: t("error.operation_failed"),
+        toast: (message) => {
+          showToast(message, { type: "error" });
+        },
+      });
+      throw error;
+    }
+  }
 
   function showTooltip(e: React.MouseEvent | React.FocusEvent) {
     const el = e.currentTarget as HTMLElement;
@@ -175,6 +211,8 @@ export default function SettingsView({
       setDateFormat(APP_DEFAULTS.DATE_FORMAT);
       setFirstDayOfWeek(APP_DEFAULTS.FIRST_DAY_OF_WEEK);
       setUiLanguage(APP_DEFAULTS.UI_LANGUAGE);
+      await rust.set_backup_retention({ retention: 10 });
+      setBackupRetention(10);
       resetTagColors();
       onChangeSidebarVisibility?.({ ...DEFAULT_SIDEBAR_VISIBILITY });
       useDashboardPreferencesStore.getState().resetAll();
@@ -226,6 +264,8 @@ export default function SettingsView({
               uiLanguage={uiLanguage}
               setUiLanguage={setUiLanguage}
               dbPath={dbPath}
+              backupRetention={backupRetention}
+              onBackupRetentionChange={handleBackupRetentionChange}
               handleSelectDb={() => {
                 void handleSelectDb();
               }}

@@ -47,6 +47,7 @@ vi.mock("../../../features/settings/LlmSettingsSection", () => ({
 
 describe("GeneralSection", () => {
   const setUiLanguage = vi.fn();
+  const onBackupRetentionChange = vi.fn().mockResolvedValue(undefined);
   const handleSelectDb = vi.fn();
   const showTooltip = vi.fn();
   const hideTooltip = vi.fn();
@@ -55,6 +56,8 @@ describe("GeneralSection", () => {
     uiLanguage: "en",
     setUiLanguage,
     dbPath: "",
+    backupRetention: 10,
+    onBackupRetentionChange,
     handleSelectDb,
     showTooltip,
     hideTooltip,
@@ -72,6 +75,11 @@ describe("GeneralSection", () => {
     expect(screen.getByText("Exchange Rates")).toBeInTheDocument();
     expect(screen.getByTestId("exchange-rates-list")).toBeInTheDocument();
     expect(screen.getByTestId("llm-settings")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: "Choose how many automatic backups to retain for each database, or keep every backup. Backups are created when the app closes.",
+      }),
+    ).toBeInTheDocument();
   });
 
   it("calls setUiLanguage when language changes", async () => {
@@ -98,5 +106,23 @@ describe("GeneralSection", () => {
 
     await user.click(screen.getByRole("button", { name: dbPath }));
     expect(handleSelectDb).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves a custom backup count and supports keeping all backups", async () => {
+    const user = userEvent.setup();
+    render(<GeneralSection {...defaultProps} />);
+
+    const count = screen.getByRole("spinbutton", {
+      name: "Automatic backups to keep per database",
+    });
+    await user.clear(count);
+    await user.type(count, "25");
+    await user.tab();
+    expect(onBackupRetentionChange).toHaveBeenCalledWith(25);
+
+    await user.click(
+      screen.getByRole("checkbox", { name: "Keep all backups" }),
+    );
+    expect(onBackupRetentionChange).toHaveBeenCalledWith(0);
   });
 });

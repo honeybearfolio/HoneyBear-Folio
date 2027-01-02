@@ -44,7 +44,13 @@ vi.mock("../../../stores/confirm", () => ({
 
 // Mock Tauri invoke (reset_db_path is called during reset)
 vi.mock("@tauri-apps/api/core", () => ({
-  invoke: vi.fn().mockResolvedValue(""),
+  invoke: vi
+    .fn()
+    .mockImplementation((command: string) =>
+      command === "get_backup_retention"
+        ? Promise.resolve(10)
+        : Promise.resolve(""),
+    ),
 }));
 
 // Mock CustomSelect to expose options easily and provide sensible test ids based on placeholder
@@ -117,6 +123,43 @@ describe("SettingsView", () => {
     expect(screen.getByText("Exchange Rates")).toBeInTheDocument();
   });
 
+  it("loads and saves the automatic backup retention setting", async () => {
+    const { invoke } = await import("@tauri-apps/api/core");
+    render(<SettingsView activeSection="general" />);
+
+    const count = await screen.findByRole("spinbutton", {
+      name: "Automatic backups to keep per database",
+    });
+    await waitFor(() => {
+      expect(invoke).toHaveBeenCalledWith("get_backup_retention");
+    });
+
+    fireEvent.change(count, { target: { value: "25" } });
+    fireEvent.blur(count);
+
+    await waitFor(() => {
+      expect(invoke).toHaveBeenCalledWith("set_backup_retention", {
+        retention: 25,
+      });
+    });
+
+    const keepAll = screen.getByRole("checkbox", {
+      name: "Keep all backups",
+    });
+    fireEvent.click(keepAll);
+    await waitFor(() => {
+      expect(count).toBeDisabled();
+      expect(invoke).toHaveBeenCalledWith("set_backup_retention", {
+        retention: 0,
+      });
+    });
+
+    fireEvent.click(keepAll);
+    await waitFor(() => {
+      expect(count).toBeEnabled();
+    });
+  });
+
   it("does not show exchange rates in Formats section", () => {
     render(<SettingsView activeSection="formats" />);
 
@@ -176,6 +219,9 @@ describe("SettingsView", () => {
         budget: true,
       });
       expect(invoke).toHaveBeenCalledWith("reset_db_path");
+      expect(invoke).toHaveBeenCalledWith("set_backup_retention", {
+        retention: 10,
+      });
       expect(localStorage.getItem(STORAGE_KEYS.DASHBOARD_LAYOUT)).toBeNull();
       expect(localStorage.getItem(STORAGE_KEYS.DASHBOARD_VIEW)).toBeNull();
       expect(useDashboardPreferencesStore.getState().view.timeRange).toBe("1Y");
