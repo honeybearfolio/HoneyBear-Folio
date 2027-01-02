@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import SessionPicker from "../../../features/session/SessionPicker";
+import { GlobalTooltips } from "../../../components/ui/GlobalTooltips";
 
 // Mock Tauri dialog
 vi.mock("@tauri-apps/plugin-dialog", () => ({
@@ -12,7 +13,9 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({
 vi.mock("../../../api/tauri-client", () => ({
   rust: {
     get_recent_sessions: vi.fn().mockResolvedValue([]),
+    get_session_backups: vi.fn().mockResolvedValue([]),
     open_session: vi.fn(),
+    restore_session_backup: vi.fn(),
     create_session: vi.fn(),
     remove_recent_session: vi.fn().mockResolvedValue(undefined),
     rename_session: vi.fn().mockResolvedValue(undefined),
@@ -33,6 +36,7 @@ vi.mock("lucide-react", () => ({
   Database: () => <span>Database</span>,
   AlertTriangle: () => <span>AlertTriangle</span>,
   Copy: () => <span />,
+  History: () => <span>History</span>,
 }));
 
 describe("SessionPicker", () => {
@@ -147,6 +151,58 @@ describe("SessionPicker", () => {
         path: "/home/user/personal.db",
       });
       expect(mockOnSessionReady).toHaveBeenCalledWith(session);
+    });
+  });
+
+  it("opens a selected backup as a separate session", async () => {
+    const original = {
+      path: "/home/user/personal.db",
+      name: "Personal",
+      file_exists: true,
+    };
+    const backup = {
+      path: "/home/user/personal.backup-20270102-174200-000000000.db",
+      timestamp: "20270102-174200-000000000",
+      file_size: 1024,
+    };
+    const restored = {
+      path: "/home/user/personal.restored-20270102-174300-000000000.db",
+      name: "personal.restored-20270102-174300-000000000",
+    };
+    vi.mocked(rust.get_recent_sessions).mockResolvedValue([original]);
+    vi.mocked(rust.get_session_backups).mockResolvedValue([backup]);
+    vi.mocked(rust.restore_session_backup).mockResolvedValue(restored);
+
+    render(
+      <>
+        <SessionPicker onSessionReady={mockOnSessionReady} />
+        <GlobalTooltips />
+      </>,
+    );
+
+    const viewBackupsButton = await screen.findByRole("button", {
+      name: "View backups",
+    });
+    fireEvent.mouseOver(viewBackupsButton);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("View backups");
+    fireEvent.click(viewBackupsButton);
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.parentElement).toHaveClass("z-[10004]");
+    expect(screen.getByRole("tooltip")).toHaveClass("app-tooltip");
+    expect(dialog).toHaveTextContent("Database backups");
+    expect(dialog).toHaveTextContent("Personal");
+    expect(dialog).not.toHaveTextContent("{{name}}");
+    const backupButton = await screen.findByRole("button", {
+      name: "Open this backup as a separate database",
+    });
+    fireEvent.click(backupButton);
+
+    await waitFor(() => {
+      expect(rust.restore_session_backup).toHaveBeenCalledWith({
+        databasePath: original.path,
+        backupPath: backup.path,
+      });
+      expect(mockOnSessionReady).toHaveBeenCalledWith(restored);
     });
   });
 

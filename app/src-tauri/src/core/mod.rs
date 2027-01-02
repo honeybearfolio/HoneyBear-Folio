@@ -1,5 +1,6 @@
 pub mod accounts;
 pub mod assets;
+pub mod backups;
 pub mod calculations;
 pub mod calculator;
 pub mod dashboard;

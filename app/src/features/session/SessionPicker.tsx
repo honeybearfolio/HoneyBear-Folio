@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
+import { createPortal } from "react-dom";
 import { rust } from "../../api/tauri-client";
 import { save, open } from "@tauri-apps/plugin-dialog";
 import {
@@ -11,10 +12,12 @@ import {
   Database,
   AlertTriangle,
   Copy,
+  History,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { handleAsyncError } from "../../utils/errors";
 import { copyText, useContextMenu } from "../../components/ui/ContextMenu";
+import type { SessionBackup } from "../../api/types";
 
 interface Session {
   path: string;
@@ -50,6 +53,25 @@ function formatFileSize(bytes: number | undefined) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function formatBackupTimestamp(timestamp: string) {
+  const parts = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})-(\d+)$/.exec(
+    timestamp,
+  );
+  if (!parts) return timestamp;
+  const [, year, month, day, hour, minute, second] = parts;
+  const fraction = parts[7] ?? "0";
+  const date = new Date(
+    Number(year),
+    Number(month) - 1,
+    Number(day),
+    Number(hour),
+    Number(minute),
+    Number(second),
+    Number(fraction.slice(0, 3).padEnd(3, "0")),
+  );
+  return date.toLocaleString();
+}
+
 export default function SessionPicker({ onSessionReady }: SessionPickerProps) {
   const { t } = useTranslation();
   const { openMenu, menu } = useContextMenu();
@@ -58,6 +80,10 @@ export default function SessionPicker({ onSessionReady }: SessionPickerProps) {
   const [error, setError] = useState<string | null>(null);
   const [editingPath, setEditingPath] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
+  const [backupSession, setBackupSession] = useState<Session | null>(null);
+  const [backups, setBackups] = useState<SessionBackup[]>([]);
+  const [loadingBackups, setLoadingBackups] = useState(false);
+  const [restoringBackup, setRestoringBackup] = useState<string | null>(null);
   const renameInputRef = useRef<HTMLInputElement>(null);
 
   const loadSessions = useCallback(async () => {
@@ -154,6 +180,50 @@ export default function SessionPicker({ onSessionReady }: SessionPickerProps) {
     }
   }
 
+  async function handleShowBackups(session: Session) {
+    setError(null);
+    setBackupSession(session);
+    setBackups([]);
+    setLoadingBackups(true);
+    try {
+      setBackups(
+        await rust.get_session_backups({ databasePath: session.path }),
+      );
+    } catch (e) {
+      handleAsyncError({
+        context: "Failed to load database backups",
+        error: e,
+        setError,
+        detailFallback: t("error.operation_failed"),
+      });
+    } finally {
+      setLoadingBackups(false);
+    }
+  }
+
+  async function handleRestoreBackup(backup: SessionBackup) {
+    if (!backupSession) return;
+    try {
+      setError(null);
+      setRestoringBackup(backup.path);
+      const session = await rust.restore_session_backup({
+        databasePath: backupSession.path,
+        backupPath: backup.path,
+      });
+      setBackupSession(null);
+      onSessionReady(session);
+    } catch (e) {
+      handleAsyncError({
+        context: "Failed to open database backup",
+        error: e,
+        setError,
+        detailFallback: t("error.operation_failed"),
+      });
+    } finally {
+      setRestoringBackup(null);
+    }
+  }
+
   async function handleRemove(path: string) {
     try {
       await rust.remove_recent_session({ path });
@@ -220,7 +290,7 @@ export default function SessionPicker({ onSessionReady }: SessionPickerProps) {
         </div>
 
         {/* Error banner */}
-        {error && (
+        {error && !backupSession && (
           <div className="mb-4 p-3 rounded-lg bg-rose-50 dark:bg-rose-900/20 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-sm">
             {error}
           </div>
@@ -363,6 +433,19 @@ export default function SessionPicker({ onSessionReady }: SessionPickerProps) {
                         {session.file_exists && (
                           <button
                             onClick={(e) => {
+                              e.stopPropagation();
+                              void handleShowBackups(session);
+                            }}
+                            className="p-1.5 rounded-md text-slate-400 hover:text-brand-600 dark:hover:text-brand-400 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
+                            aria-label={t("session.view_backups")}
+                            title={t("session.view_backups")}
+                          >
+                            <History className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        {session.file_exists && (
+                          <button
+                            onClick={(e) => {
                               startRename(e, session);
                             }}
                             className="p-1.5 rounded-md text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
@@ -398,6 +481,93 @@ export default function SessionPicker({ onSessionReady }: SessionPickerProps) {
             </p>
           </div>
         )}
+
+        {backupSession &&
+          createPortal(
+            <div
+              className="fixed inset-0 z-[10004] flex items-center justify-center bg-black/40 p-4"
+              onClick={() => {
+                setBackupSession(null);
+              }}
+            >
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="session-backups-title"
+                className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white p-5 shadow-xl dark:border-slate-700 dark:bg-slate-800 sm:p-6"
+                onClick={(event) => {
+                  event.stopPropagation();
+                }}
+              >
+                <div className="mb-4 flex shrink-0 items-start justify-between gap-4">
+                  <div className="min-w-0">
+                    <h2
+                      id="session-backups-title"
+                      className="text-lg font-semibold text-slate-800 dark:text-slate-100"
+                    >
+                      {t("session.backups_title")}
+                    </h2>
+                    <p className="mt-1 break-all text-sm text-slate-500 dark:text-slate-400">
+                      {backupSession.name || t("session.unnamed")}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label={t("session.close_backups")}
+                    onClick={() => {
+                      setBackupSession(null);
+                    }}
+                    className="shrink-0 rounded-md p-2 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                {error && (
+                  <p
+                    role="alert"
+                    className="mb-3 break-words rounded-lg bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-900/20 dark:text-rose-300"
+                  >
+                    {error}
+                  </p>
+                )}
+                {loadingBackups ? (
+                  <p className="py-8 text-center text-sm text-slate-500 dark:text-slate-400">
+                    {t("session.loading_backups")}
+                  </p>
+                ) : backups.length === 0 ? (
+                  <p className="py-8 text-center text-sm text-slate-500 dark:text-slate-400">
+                    {t("session.no_backups")}
+                  </p>
+                ) : (
+                  <div className="min-h-0 space-y-2 overflow-y-auto pr-1">
+                    {backups.map((backup) => (
+                      <button
+                        key={backup.path}
+                        type="button"
+                        disabled={restoringBackup !== null}
+                        aria-busy={restoringBackup === backup.path}
+                        aria-label={t("session.open_backup")}
+                        onClick={() => {
+                          void handleRestoreBackup(backup);
+                        }}
+                        className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-lg border border-slate-200 px-4 py-3 text-left text-sm transition-colors hover:border-brand-400 hover:bg-brand-50 disabled:cursor-wait disabled:opacity-50 dark:border-slate-700 dark:hover:bg-brand-900/20"
+                      >
+                        <span className="min-w-0 break-words text-slate-700 dark:text-slate-200">
+                          {restoringBackup === backup.path
+                            ? t("session.restoring_backup")
+                            : formatBackupTimestamp(backup.timestamp)}
+                        </span>
+                        <span className="whitespace-nowrap text-xs text-slate-400">
+                          {formatFileSize(backup.file_size)}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>,
+            document.body,
+          )}
 
         {/* Action buttons */}
         <div className="flex gap-3">

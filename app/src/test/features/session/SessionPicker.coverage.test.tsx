@@ -30,6 +30,7 @@ vi.mock("lucide-react", () => ({
   X: () => <span>X</span>,
   Database: () => <span>Database</span>,
   AlertTriangle: () => <span>AlertTriangle</span>,
+  History: () => <span>History</span>,
 }));
 
 describe("SessionPicker coverage", () => {

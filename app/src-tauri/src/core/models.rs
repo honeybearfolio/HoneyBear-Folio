@@ -226,6 +226,9 @@ pub struct AppSettings {
     /// Model context window in tokens (used for compaction). None → backend default.
     #[serde(default)]
     pub llm_context_window: Option<u32>,
+    /// Maximum automatic database backups to retain; zero means keep all.
+    #[serde(default)]
+    pub backup_retention: Option<u32>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -236,6 +239,13 @@ pub struct RecentDb {
     #[serde(default)]
     pub file_exists: bool,
     #[serde(default)]
+    pub file_size: u64,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct DatabaseBackup {
+    pub path: String,
+    pub timestamp: String,
     pub file_size: u64,
 }
 

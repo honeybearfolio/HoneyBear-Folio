@@ -59,6 +59,12 @@ export interface Session {
   file_size?: number;
 }
 
+export interface SessionBackup {
+  path: string;
+  timestamp: string;
+  file_size: number;
+}
+
 // ---------------------------------------------------------------------------
 // Exchange rates
 // ---------------------------------------------------------------------------
