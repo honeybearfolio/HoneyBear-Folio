@@ -215,7 +215,7 @@ fn tool_generate_chart(arguments: &Value) -> Result<Value, String> {
                 let valid_x = if let Some(value) = x.as_str() {
                     !value.trim().is_empty() && value.chars().count() <= MAX_CHAT_CHART_LABEL_CHARS
                 } else {
-                    x.as_f64().is_some_and(|value| value.is_finite())
+                    x.as_f64().is_some_and(f64::is_finite)
                 };
                 if !valid_x {
                     return Err(format!(
