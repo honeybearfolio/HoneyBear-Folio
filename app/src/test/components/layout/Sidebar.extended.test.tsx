@@ -174,7 +174,7 @@ describe("Sidebar extended", () => {
     expect(mockOnChangeSettingsSection).toHaveBeenCalledWith("formats");
   });
 
-  it("hides net worth card in settings mode", () => {
+  it("hides net worth and privacy toggle in settings mode", () => {
     render(
       <Sidebar
         {...defaultProps}
@@ -186,6 +186,8 @@ describe("Sidebar extended", () => {
     );
 
     expect(screen.queryByText("Net Worth")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Hide values")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Show values")).not.toBeInTheDocument();
   });
 
   it("shows active session and calls onSwitchSession when clicked", () => {
