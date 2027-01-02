@@ -253,31 +253,6 @@ export default function Sidebar({
           </button>
         </div>
 
-        {/* Privacy stays available in settings; net worth is hidden there */}
-        {selectedId === "settings" && (
-          <div className="mb-2 flex justify-end">
-            <button
-              onClick={togglePrivacyMode}
-              className="text-slate-400 hover:text-white transition-colors p-1 rounded-md hover:bg-slate-700/50"
-              title={
-                isPrivacyMode
-                  ? t("sidebar.show_values")
-                  : t("sidebar.hide_values")
-              }
-              aria-label={
-                isPrivacyMode
-                  ? t("sidebar.show_values")
-                  : t("sidebar.hide_values")
-              }
-            >
-              {isPrivacyMode ? (
-                <EyeOff className="w-4 h-4" />
-              ) : (
-                <Eye className="w-4 h-4" />
-              )}
-            </button>
-          </div>
-        )}
         {selectedId !== "settings" && (
           <div className="net-worth-card">
             <div className="flex items-center justify-between mb-2">
