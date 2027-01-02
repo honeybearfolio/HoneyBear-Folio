@@ -41,7 +41,9 @@ export default function ImportModal({
     useImportRunner({ onImportComplete, onClose });
 
   const canStartImport = Boolean(
-    file && (mapping.account || file.name.endsWith(".json")) && !importing,
+    file &&
+    (mapping.account || file.name.toLowerCase().endsWith(".json")) &&
+    !importing,
   );
 
   const handleClearFile = () => {

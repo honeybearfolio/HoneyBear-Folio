@@ -17,6 +17,8 @@ export default function ExportFormatSelector({
     [
       { id: "json", icon: FileJson, label: t("export.format.json") },
       { id: "csv", icon: FileText, label: t("export.format.csv") },
+      { id: "ofx", icon: FileText, label: t("export.format.ofx") },
+      { id: "qif", icon: FileText, label: t("export.format.qif") },
       { id: "xlsx", icon: FileSpreadsheet, label: t("export.format.xlsx") },
       { id: "pdf", icon: FileDown, label: t("export.format.pdf") },
     ];

@@ -9,6 +9,8 @@ describe("getMimeType", () => {
       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     );
     expect(getMimeType("legacy.xls")).toBe("application/vnd.ms-excel");
+    expect(getMimeType("statement.ofx")).toBe("application/x-ofx");
+    expect(getMimeType("statement.qif")).toBe("application/qif");
   });
 
   it("falls back to octet-stream for unknown extensions", () => {

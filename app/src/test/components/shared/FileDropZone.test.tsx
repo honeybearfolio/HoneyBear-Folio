@@ -42,7 +42,7 @@ describe("FileDropZone", () => {
       screen.getByText("Drag and drop or click to select file"),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Supports .csv, .xlsx, .xls, .json"),
+      screen.getByText("Supports .csv, .xlsx, .xls, .json, .ofx, .qif"),
     ).toBeInTheDocument();
   });
 

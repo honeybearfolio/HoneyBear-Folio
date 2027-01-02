@@ -41,7 +41,7 @@ export function useImportRunner({
 
   const runImport = useCallback(
     async (file: File, mapping: FieldMapping) => {
-      if (!mapping.account && !file.name.endsWith(".json")) {
+      if (!mapping.account && !file.name.toLowerCase().endsWith(".json")) {
         alert(t("error.no_account_mapping"));
         return;
       }
