@@ -438,6 +438,7 @@ export default function SessionPicker({ onSessionReady }: SessionPickerProps) {
                             }}
                             className="p-1.5 rounded-md text-slate-400 hover:text-brand-600 dark:hover:text-brand-400 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
                             aria-label={t("session.view_backups")}
+                            title={t("session.view_backups")}
                           >
                             <History className="w-3.5 h-3.5" />
                           </button>
@@ -484,7 +485,7 @@ export default function SessionPicker({ onSessionReady }: SessionPickerProps) {
         {backupSession &&
           createPortal(
             <div
-              className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+              className="fixed inset-0 z-[10004] flex items-center justify-center bg-black/40 p-4"
               onClick={() => {
                 setBackupSession(null);
               }}

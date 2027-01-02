@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import SessionPicker from "../../../features/session/SessionPicker";
+import { GlobalTooltips } from "../../../components/ui/GlobalTooltips";
 
 // Mock Tauri dialog
 vi.mock("@tauri-apps/plugin-dialog", () => ({
@@ -172,15 +173,22 @@ describe("SessionPicker", () => {
     vi.mocked(rust.get_session_backups).mockResolvedValue([backup]);
     vi.mocked(rust.restore_session_backup).mockResolvedValue(restored);
 
-    render(<SessionPicker onSessionReady={mockOnSessionReady} />);
+    render(
+      <>
+        <SessionPicker onSessionReady={mockOnSessionReady} />
+        <GlobalTooltips />
+      </>,
+    );
 
     const viewBackupsButton = await screen.findByRole("button", {
       name: "View backups",
     });
-    expect(viewBackupsButton).not.toHaveAttribute("title");
+    fireEvent.mouseOver(viewBackupsButton);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("View backups");
     fireEvent.click(viewBackupsButton);
     const dialog = await screen.findByRole("dialog");
-    expect(viewBackupsButton).not.toHaveAttribute("title");
+    expect(dialog.parentElement).toHaveClass("z-[10004]");
+    expect(screen.getByRole("tooltip")).toHaveClass("app-tooltip");
     expect(dialog).toHaveTextContent("Database backups");
     expect(dialog).toHaveTextContent("Personal");
     expect(dialog).not.toHaveTextContent("{{name}}");
