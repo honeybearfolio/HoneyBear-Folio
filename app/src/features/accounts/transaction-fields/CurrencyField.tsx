@@ -22,7 +22,8 @@ export default function CurrencyField({
     <CustomSelect
       options={CURRENCIES.map((currency) => ({
         value: currency.code,
-        label: `${currency.code} - ${currency.name}`,
+        label: currency.code,
+        searchText: currency.name,
       }))}
       value={value}
       onChange={(nextValue: string | number) => {

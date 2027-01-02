@@ -440,6 +440,14 @@ describe("transaction-fields", () => {
         />,
       );
 
+      const select = screen.getByTestId("currency-select");
+      expect(select.querySelector('option[value="USD"]')).toHaveTextContent(
+        "USD",
+      );
+      expect(select.querySelector('option[value="USD"]')).not.toHaveTextContent(
+        "United States Dollar",
+      );
+
       fireEvent.change(screen.getByTestId("currency-select"), {
         target: { value: "EUR" },
       });
