@@ -17,4 +17,5 @@ export const TOOL_DISPLAY_NAMES: Record<string, string> = {
   get_portfolio_holdings: "portfolio holdings",
   get_net_worth: "net worth",
   calculate: "calculation",
+  generate_chart: "chart",
 };

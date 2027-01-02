@@ -351,6 +351,7 @@ fn test_build_tool_definitions_has_core_tools() {
     assert!(names.contains(&"get_goals".to_string()));
     assert!(names.contains(&"get_liabilities".to_string()));
     assert!(names.contains(&"summarize_transactions".to_string()));
+    assert!(names.contains(&"generate_chart".to_string()));
 
     let description = |name: &str| -> String {
         tools

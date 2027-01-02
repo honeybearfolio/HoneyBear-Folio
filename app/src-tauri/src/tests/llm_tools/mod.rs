@@ -501,6 +501,64 @@ async fn test_execute_tool_unknown_name_errors() {
 }
 
 #[tokio::test]
+async fn test_generate_chart_accepts_pie_bar_and_date_line_data() {
+    let (_dir, db_path) = setup_db();
+    let client = reqwest::Client::new();
+
+    for chart in [
+        json!({
+            "chart_type": "pie",
+            "title": "Spending by category",
+            "data": [
+                { "label": "Food", "value": 125.5 },
+                { "label": "Rent", "value": 900.0 }
+            ]
+        }),
+        json!({
+            "chart_type": "bar",
+            "data": [
+                { "x": "Food", "y": 125.5 },
+                { "x": "Rent", "y": 900.0 }
+            ]
+        }),
+        json!({
+            "chart_type": "line",
+            "data": [
+                { "x": "2027-01-01", "y": 125.5 },
+                { "x": "2027-02-01", "y": 150.0 }
+            ]
+        }),
+    ] {
+        let result =
+            crate::core::llm_tools::execute_tool(&client, &db_path, "generate_chart", &chart)
+                .await
+                .unwrap();
+        assert_eq!(result, json!({ "status": "chart_ready" }));
+    }
+}
+
+#[tokio::test]
+async fn test_generate_chart_rejects_invalid_or_unbounded_data() {
+    let (_dir, db_path) = setup_db();
+    let client = reqwest::Client::new();
+
+    for chart in [
+        json!({ "chart_type": "pie", "data": [{ "label": "Debt", "value": -1 }] }),
+        json!({ "chart_type": "pie", "data": [{ "label": "None", "value": 0 }] }),
+        json!({ "chart_type": "line", "data": [{ "x": "Jan", "y": "not a number" }] }),
+        json!({
+            "chart_type": "bar",
+            "data": (0..25).map(|index| json!({ "x": index, "y": index })).collect::<Vec<_>>()
+        }),
+        json!({ "chart_type": "unknown", "data": [{ "x": "Jan", "y": 1 }] }),
+    ] {
+        let result =
+            crate::core::llm_tools::execute_tool(&client, &db_path, "generate_chart", &chart).await;
+        assert!(result.is_err(), "unexpectedly accepted chart: {chart}");
+    }
+}
+
+#[tokio::test]
 async fn test_execute_tool_get_exchange_rates() {
     let (_dir, db_path) = setup_db();
     crate::set_custom_exchange_rate_db(&db_path, "GBP".to_string(), 1.27).unwrap();

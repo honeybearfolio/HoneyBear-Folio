@@ -33,6 +33,12 @@ struct LlmToolCallEvent {
     tool_name: String,
 }
 
+#[derive(Serialize, Clone)]
+struct LlmChartEvent {
+    conversation_id: i64,
+    chart: Value,
+}
+
 /// Approximate performance metrics for a completed assistant response.
 #[derive(Serialize, Clone)]
 struct LlmMetricsPayload {
@@ -728,15 +734,24 @@ async fn run_chat_loop(
                     },
                 );
 
-                let result = match super::llm_tools::execute_tool(
-                    &client,
-                    db_path,
-                    tool_name,
-                    &tc.arguments,
-                )
-                .await
-                {
-                    Ok(val) => serde_json::to_string(&val).unwrap_or_default(),
+                let tool_result =
+                    super::llm_tools::execute_tool(&client, db_path, tool_name, &tc.arguments)
+                        .await;
+                let result = match tool_result {
+                    Ok(val) => {
+                        if tool_name == "generate_chart"
+                            && val.get("status").and_then(Value::as_str) == Some("chart_ready")
+                        {
+                            let _ = app_handle.emit(
+                                "llm-chart",
+                                LlmChartEvent {
+                                    conversation_id,
+                                    chart: tc.arguments.clone(),
+                                },
+                            );
+                        }
+                        serde_json::to_string(&val).unwrap_or_default()
+                    }
                     Err(e) => format!("Error executing {tool_name}: {e}"),
                 };
 
