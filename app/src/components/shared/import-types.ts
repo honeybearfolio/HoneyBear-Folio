@@ -5,6 +5,8 @@ export const getMimeType = (fileName: string): string => {
     json: "application/json",
     xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     xls: "application/vnd.ms-excel",
+    ofx: "application/x-ofx",
+    qif: "application/qif",
   };
   return mimeTypes[ext ?? ""] || "application/octet-stream";
 };

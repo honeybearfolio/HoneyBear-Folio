@@ -14,6 +14,7 @@ import { logError } from "./errors";
 import { buildHoldingsFromTransactions } from "./investments";
 import { fetchHoldingValuesForAccounts } from "./market-values";
 import { computeGoalProgress } from "./goal-progress";
+import { exportOfx, exportQif } from "./financial-formats";
 import {
   ASSET_CATEGORY_LABELS,
   ASSET_FIELD_LABELS,
@@ -38,7 +39,7 @@ interface ExchangeRateEntry {
   rate: number;
 }
 
-export type ExportFormat = "json" | "csv" | "xlsx" | "pdf";
+export type ExportFormat = "json" | "csv" | "ofx" | "qif" | "xlsx" | "pdf";
 export type { PdfReportType } from "../api/types";
 
 export const PDF_REPORT_TYPES: PdfReportType[] = [
@@ -252,6 +253,14 @@ export async function buildAndWriteExport({
     content = [headers.join(","), ...rows].join("\n");
     defaultPath += ".csv";
     filters = [{ name: labels.csvFormat, extensions: ["csv"] }];
+  } else if (format === "ofx") {
+    content = exportOfx(transactions, accounts, appCurrency, isoDate);
+    defaultPath += ".ofx";
+    filters = [{ name: "OFX", extensions: ["ofx"] }];
+  } else if (format === "qif") {
+    content = exportQif(transactions, accounts);
+    defaultPath += ".qif";
+    filters = [{ name: "QIF", extensions: ["qif"] }];
   } else if (format === "xlsx") {
     defaultPath += ".xlsx";
     filters = [{ name: labels.xlsxFormat, extensions: ["xlsx"] }];

@@ -111,6 +111,7 @@ describe("ExportModal extended", () => {
       if (cmd === "get_all_transactions") {
         return Promise.resolve([
           {
+            id: 1,
             account_id: 1,
             date: "2024-01-15",
             amount: 100,
@@ -200,6 +201,49 @@ describe("ExportModal extended", () => {
         }),
       );
     });
+  });
+
+  it("exports OFX statement transactions with an OFX save filter", async () => {
+    mockSave.mockResolvedValue("/path/to/export.ofx");
+    render(<ExportModal {...defaultProps} />);
+
+    fireEvent.click(screen.getByText("OFX"));
+    fireEvent.click(screen.getByText("Select Location & Export"));
+
+    await waitFor(() => {
+      expect(mockSave).toHaveBeenCalledWith(
+        expect.objectContaining({
+          filters: [{ name: "OFX", extensions: ["ofx"] }],
+        }),
+      );
+      expect(mockWriteTextFile).toHaveBeenCalled();
+    });
+
+    const [, content] = mockWriteTextFile.mock.calls[0] as [string, string];
+    expect(content).toContain("<ACCTID>Checking");
+    expect(content).toContain("<NAME>Store");
+    expect(content).toContain("<TRNAMT>100");
+  });
+
+  it("exports QIF account sections and categories with a QIF save filter", async () => {
+    mockSave.mockResolvedValue("/path/to/export.qif");
+    render(<ExportModal {...defaultProps} />);
+
+    fireEvent.click(screen.getByText("QIF"));
+    fireEvent.click(screen.getByText("Select Location & Export"));
+
+    await waitFor(() => {
+      expect(mockSave).toHaveBeenCalledWith(
+        expect.objectContaining({
+          filters: [{ name: "QIF", extensions: ["qif"] }],
+        }),
+      );
+      expect(mockWriteTextFile).toHaveBeenCalled();
+    });
+
+    const [, content] = mockWriteTextFile.mock.calls[0] as [string, string];
+    expect(content).toContain("!Account\nNChecking\nTBank");
+    expect(content).toContain("PStore");
   });
 
   it("shows success toast and closes on successful export", async () => {

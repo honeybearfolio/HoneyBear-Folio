@@ -23,6 +23,7 @@ import {
   type ExportLiability,
 } from "./liabilities-io";
 import { rowsFromSheetData } from "./spreadsheet-io";
+import { parseOfxText, parseQifText } from "./financial-formats";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -252,14 +253,17 @@ export async function parseFilePreview(
     unsupportedJsonStructure: string;
     failedParseJson: (error: string) => string;
     failedParseExcel: (error: string) => string;
+    noFinancialTransactions: string;
   },
 ): Promise<ImportParsePreview> {
-  if (file.name.endsWith(".csv")) {
+  const fileName = file.name.toLowerCase();
+
+  if (fileName.endsWith(".csv")) {
     const text = await readFileAsText(file);
     return parseCsvPreview(text);
   }
 
-  if (file.name.endsWith(".json")) {
+  if (fileName.endsWith(".json")) {
     const text = await readFileAsText(file);
     const preview = parseJsonPreview(text, messages.unsupportedJsonStructure);
     if (preview.parseError && preview.columns.length === 0) {
@@ -279,7 +283,20 @@ export async function parseFilePreview(
     return preview;
   }
 
-  if (file.name.endsWith(".xlsx") || file.name.endsWith(".xls")) {
+  if (fileName.endsWith(".ofx") || fileName.endsWith(".qif")) {
+    const text = await readFileAsText(file);
+    const rows = fileName.endsWith(".ofx")
+      ? parseOfxText(text)
+      : parseQifText(text, file.name.replace(/\.[^.]+$/, "") || "QIF Import");
+    const columns = collectColumnsFromRows(rows);
+    return {
+      columns,
+      previewRows: rows.slice(0, 5),
+      parseError: rows.length === 0 ? messages.noFinancialTransactions : null,
+    };
+  }
+
+  if (fileName.endsWith(".xlsx") || fileName.endsWith(".xls")) {
     const buffer = await readFileAsArrayBuffer(file);
     return parseXlsxPreview(buffer, messages.failedParseExcel);
   }
@@ -290,18 +307,28 @@ export async function parseFilePreview(
 export async function parseFileForImport(
   file: File,
 ): Promise<ImportParseResult> {
-  if (file.name.endsWith(".csv")) {
+  const fileName = file.name.toLowerCase();
+
+  if (fileName.endsWith(".csv")) {
     const text = await readFileAsText(file);
     const { rows } = parseCsvText(text);
     return { rows, assets: [], liabilities: [], accounts: [] };
   }
 
-  if (file.name.endsWith(".json")) {
+  if (fileName.endsWith(".json")) {
     const text = await readFileAsText(file);
     return parseJsonForImport(text);
   }
 
-  if (file.name.endsWith(".xlsx") || file.name.endsWith(".xls")) {
+  if (fileName.endsWith(".ofx") || fileName.endsWith(".qif")) {
+    const text = await readFileAsText(file);
+    const rows = fileName.endsWith(".ofx")
+      ? parseOfxText(text)
+      : parseQifText(text, file.name.replace(/\.[^.]+$/, "") || "QIF Import");
+    return { rows, assets: [], liabilities: [], accounts: [] };
+  }
+
+  if (fileName.endsWith(".xlsx") || fileName.endsWith(".xls")) {
     const buffer = await readFileAsArrayBuffer(file);
     return parseXlsxForImport(buffer);
   }

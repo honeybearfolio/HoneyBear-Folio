@@ -67,7 +67,7 @@ export default function FileDropZone({
         type="file"
         ref={fileInputRef}
         onChange={handleFileChange}
-        accept=".csv,.xlsx,.xls,.json"
+        accept=".csv,.xlsx,.xls,.json,.ofx,.qif"
         className="hidden"
       />
     </div>

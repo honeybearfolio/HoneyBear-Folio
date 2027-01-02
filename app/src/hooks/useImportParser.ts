@@ -5,7 +5,7 @@ import { getMimeType } from "../components/shared/import-types";
 import { parseFilePreview } from "../utils/import-parser";
 import { handleAsyncError } from "../utils/errors";
 
-const VALID_EXTENSIONS = [".csv", ".xlsx", ".xls", ".json"];
+const VALID_EXTENSIONS = [".csv", ".xlsx", ".xls", ".json", ".ofx", ".qif"];
 
 function hasValidExtension(fileName: string): boolean {
   const lower = fileName.toLowerCase();
@@ -36,6 +36,7 @@ export function useImportParser(onColumnsParsed: (cols: string[]) => void) {
             t("import.error.failed_parse_json", { error }),
           failedParseExcel: (error) =>
             t("import.error.failed_parse_excel", { error }),
+          noFinancialTransactions: t("import.error.no_financial_transactions"),
         });
 
         setColumns(result.columns);

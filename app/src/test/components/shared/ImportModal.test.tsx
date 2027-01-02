@@ -90,7 +90,7 @@ describe("ImportModal", () => {
     render(<ImportModal onClose={vi.fn()} onImportComplete={vi.fn()} />);
 
     expect(
-      screen.getByText("Supports .csv, .xlsx, .xls, .json"),
+      screen.getByText("Supports .csv, .xlsx, .xls, .json, .ofx, .qif"),
     ).toBeInTheDocument();
   });
 

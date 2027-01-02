@@ -183,6 +183,8 @@ describe("ExportModal", () => {
     // Look for format options
     expect(screen.getByText("JSON")).toBeInTheDocument();
     expect(screen.getByText("CSV")).toBeInTheDocument();
+    expect(screen.getByText("OFX")).toBeInTheDocument();
+    expect(screen.getByText("QIF")).toBeInTheDocument();
     expect(screen.getByText("Excel")).toBeInTheDocument();
   });
 
