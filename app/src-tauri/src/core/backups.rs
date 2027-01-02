@@ -118,8 +118,8 @@ fn backup_paths(db_path: &Path) -> Result<Vec<PathBuf>, String> {
 fn files_are_identical(left: &Path, right: &Path) -> Result<bool, String> {
     let mut left_file = File::open(left).map_err(|error| error.to_string())?;
     let mut right_file = File::open(right).map_err(|error| error.to_string())?;
-    let mut left_buffer = [0; 64 * 1024];
-    let mut right_buffer = [0; 64 * 1024];
+    let mut left_buffer = vec![0_u8; 64 * 1024].into_boxed_slice();
+    let mut right_buffer = vec![0_u8; 64 * 1024].into_boxed_slice();
 
     loop {
         let left_count = left_file

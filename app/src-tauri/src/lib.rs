@@ -12,6 +12,7 @@
     clippy::cast_sign_loss,
     clippy::cast_possible_wrap
 )]
+use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 
 mod core;
 pub use crate::core::{
@@ -269,7 +270,6 @@ pub fn run() {
         if matches!(event, tauri::RunEvent::ExitRequested { .. }) {
             if let Err(error) = backups::create_backup_for_active_session(app_handle) {
                 eprintln!("Automatic database backup failed: {error}");
-                use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
                 app_handle
                     .dialog()
                     .message(format!(
