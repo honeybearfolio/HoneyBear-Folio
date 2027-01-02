@@ -96,6 +96,31 @@ describe("CustomSelect", () => {
     expect(screen.queryByText("Option One")).not.toBeInTheDocument();
   });
 
+  it("searches hidden option text without displaying it", async () => {
+    const user = userEvent.setup();
+    const currencyOptions = [
+      { value: "USD", label: "USD", searchText: "United States Dollar" },
+      { value: "EUR", label: "EUR", searchText: "Euro" },
+    ];
+    render(
+      <CustomSelect
+        value="USD"
+        onChange={() => {}}
+        options={currencyOptions}
+        placeholder="Select currency"
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "USD" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "USD" }));
+    await user.type(screen.getByRole("textbox"), "united states dollar");
+
+    expect(screen.getByRole("option", { name: "USD" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("option", { name: "EUR" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("clears selection when value is not in options", () => {
     render(
       <CustomSelect

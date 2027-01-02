@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 interface SelectOption {
   value: string | number;
   label: React.ReactNode;
+  searchText?: string;
 }
 
 interface MenuCoords {
@@ -67,9 +68,15 @@ export default function CustomSelect({
 
   const selected = options.find((o) => String(o.value) === String(value));
 
+  const matchesSearch = (option: SelectOption, query: string) => {
+    const label = optionLabelText(option.label, option.value);
+    return `${label} ${option.searchText ?? ""}`
+      .toLowerCase()
+      .includes(query.toLowerCase());
+  };
+
   const filteredOptions = options.filter((opt) => {
-    const label = optionLabelText(opt.label, opt.value);
-    return label.toLowerCase().includes(search.toLowerCase());
+    return matchesSearch(opt, search);
   });
 
   const openMenu = () => {
@@ -88,10 +95,9 @@ export default function CustomSelect({
       setOpensUpward(openUpward || spaceBelow < 240);
 
       // compute initial highlighted index from the current filtered options
-      const currentFiltered = options.filter((opt) => {
-        const label = optionLabelText(opt.label, opt.value);
-        return label.toLowerCase().includes(search.toLowerCase());
-      });
+      const currentFiltered = options.filter((opt) =>
+        matchesSearch(opt, search),
+      );
       const idx = currentFiltered.findIndex(
         (o) => String(o.value) === String(value),
       );

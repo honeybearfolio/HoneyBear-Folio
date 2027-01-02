@@ -313,6 +313,12 @@ describe("transaction-fields", () => {
 
       expect(screen.getByPlaceholderText("fmt-0")).toBeInTheDocument();
       expect(screen.getByTestId("currency-select")).toBeInTheDocument();
+      const amountInput = screen.getByPlaceholderText("fmt-0");
+      const currencySelect = screen.getByTestId("currency-select");
+      const amountRow = amountInput.closest("div.flex");
+      expect(amountRow).toHaveClass("flex-nowrap");
+      expect(currencySelect.closest("div.flex")).toBe(amountRow);
+      expect(screen.queryByText("Currency")).not.toBeInTheDocument();
     });
 
     it("renders only amount in inline variant", () => {
@@ -432,6 +438,14 @@ describe("transaction-fields", () => {
           onChange={onCurrencyChange}
           onCurrencySelected={onCurrencySelected}
         />,
+      );
+
+      const select = screen.getByTestId("currency-select");
+      expect(select.querySelector('option[value="USD"]')).toHaveTextContent(
+        "USD",
+      );
+      expect(select.querySelector('option[value="USD"]')).not.toHaveTextContent(
+        "United States Dollar",
       );
 
       fireEvent.change(screen.getByTestId("currency-select"), {
